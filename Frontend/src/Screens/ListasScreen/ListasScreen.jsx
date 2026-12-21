@@ -183,7 +183,7 @@ export default function ListasScreen() {
                                         onChange={(e) => setForm({ ...form, usar_responsables: e.target.checked })}
                                     />
                                     <span>
-                                        <strong>¿Asignar responsables?</strong>
+                                        <strong>¿Quién se encarga?</strong>
                                         <span className="tiny muted" style={{ display: 'block' }}>
                                             Cada ítem puede tener uno o varios responsables.
                                         </span>

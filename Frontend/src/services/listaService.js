@@ -43,8 +43,7 @@ export function checkearItem(lista_id, item_id, etapa, valor) {
     return apiRequest(`${BASE}/${lista_id}/items/${item_id}/check`, { method: 'PATCH', body })
 }
 
-/* Listas de evento: marca el llevado de un responsable ({ responsable_id, valor? })
-   o de un ítem sin asignar ({ valor? }). */
+
 export function checkearItemEvento(lista_id, item_id, datos = {}) {
     return apiRequest(`${BASE}/${lista_id}/items/${item_id}/check`, { method: 'PATCH', body: datos })
 }

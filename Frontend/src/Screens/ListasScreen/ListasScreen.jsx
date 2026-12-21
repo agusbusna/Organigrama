@@ -212,7 +212,7 @@ export default function ListasScreen() {
                                     className="input"
                                     id="descripcion"
                                     name="descripcion"
-                                    placeholder="Ej: Para el asado del sábado"
+                                    placeholder="Ej: Asado domingo"
                                     value={form.descripcion}
                                     onChange={handleChange}
                                 />

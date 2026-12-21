@@ -56,6 +56,14 @@ app.use('/api/responsables', responsableEventoRouter)
 app.use('/api/plantillas', plantillaRouter)
 app.use('/api/cuentas-claras', cuentasClarasRouter)
 
+/* Cualquier ruta no registrada responde JSON en lugar del HTML por defecto de Express */
+app.use((request, response) => {
+    return response.status(404).json({
+        ok: false,
+        message: 'Ruta no encontrada'
+    })
+})
+
 /*
     Middleware de errores.
     Los errores esperables (ServerError) responden con su status.

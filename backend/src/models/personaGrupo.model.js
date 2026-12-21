@@ -32,7 +32,8 @@ const personaGrupoSchema = new mongoose.Schema({
     fk_id_usuario: {
         ref: USUARIO_COLLECTION_NAME,
         type: mongoose.Schema.Types.ObjectId,
-        default: null
+        default: null,
+        index: true
     },
     fecha_creacion: {
         type: Date,

@@ -75,6 +75,8 @@ const gastoSchema = new mongoose.Schema({
     }
 });
 
+gastoSchema.index({ fk_id_grupo: 1, fecha: -1 });
+
 export const GASTO_COLLECTION_NAME = "gastos";
 const Gasto = mongoose.model(GASTO_COLLECTION_NAME, gastoSchema, GASTO_COLLECTION_NAME);
 

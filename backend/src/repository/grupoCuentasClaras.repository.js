@@ -14,11 +14,12 @@ export async function obtenerGruposDeUsuario(usuario_id, ids_grupos_como_integra
 
     return await GrupoCuentasClaras
         .find({ $or: condiciones })
-        .sort({ fecha_creacion: -1 });
+        .sort({ fecha_creacion: -1 })
+        .lean();
 }
 
 export async function obtenerGrupoPorId(grupo_id) {
-    return await GrupoCuentasClaras.findById(grupo_id);
+    return await GrupoCuentasClaras.findById(grupo_id).lean();
 }
 
 export async function actualizarGrupoPorId(grupo_id, datos_actualizados) {

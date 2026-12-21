@@ -69,7 +69,8 @@ const compartidoListaSchema = new mongoose.Schema({
     fk_id_usuario: {
         ref: USUARIO_COLLECTION_NAME,
         type: mongoose.Schema.Types.ObjectId,
-        required: true
+        required: true,
+        index: true
     },
     permiso: {
         type: String,
@@ -118,7 +119,8 @@ const listaSchema = new mongoose.Schema({
     fk_id_creador: {
         ref: USUARIO_COLLECTION_NAME,
         type: mongoose.Schema.Types.ObjectId,
-        required: true
+        required: true,
+        index: true
     },
     /* Usuarios a los que se les compartio la lista, con su permiso */
     compartidos: {

@@ -26,10 +26,11 @@ async function asegurarColorResponsable(responsable) {
 }
 
 export async function obtenerResponsables() {
-    const responsables = await ResponsableEvento.find().sort({ nombre: 1 });
+    const responsables = await ResponsableEvento.find().sort({ nombre: 1 }).lean();
     const coloresUsados = responsables
         .filter((responsable) => esColorPaletaValido(responsable.color))
         .map((responsable) => normalizarColor(responsable.color));
+    const actualizaciones = [];
 
     for (const responsable of responsables) {
         if (esColorPaletaValido(responsable.color)) {
@@ -41,19 +42,28 @@ export async function obtenerResponsables() {
         responsable.color = color;
         coloresUsados.push(color);
 
-        await ResponsableEvento.updateOne({ _id: responsable._id }, { $set: { color } });
+        actualizaciones.push({
+            updateOne: {
+                filter: { _id: responsable._id },
+                update: { $set: { color } }
+            }
+        });
+    }
+
+    if (actualizaciones.length > 0) {
+        await ResponsableEvento.bulkWrite(actualizaciones);
     }
 
     return responsables;
 }
 
 export async function obtenerResponsablePorId(responsable_id) {
-    const responsable = await ResponsableEvento.findById(responsable_id);
+    const responsable = await ResponsableEvento.findById(responsable_id).lean();
     return await asegurarColorResponsable(responsable);
 }
 
 export async function obtenerResponsablePorClave(clave) {
-    const responsable = await ResponsableEvento.findOne({ nombre_normalizado: clave });
+    const responsable = await ResponsableEvento.findOne({ nombre_normalizado: clave }).lean();
     return await asegurarColorResponsable(responsable);
 }
 
@@ -73,7 +83,7 @@ export async function obtenerOCrearResponsable(nombre) {
     const nombreLimpio = limpiarNombreResponsable(nombre);
     const clave = normalizarClaveResponsable(nombreLimpio);
 
-    const existente = await ResponsableEvento.findOne({ nombre_normalizado: clave });
+    const existente = await ResponsableEvento.findOne({ nombre_normalizado: clave }).lean();
 
     if (existente) {
         return { responsable: await asegurarColorResponsable(existente), creado: false };
@@ -92,7 +102,7 @@ export async function obtenerOCrearResponsable(nombre) {
     } catch (error) {
         /* Otro pedido pudo crear el mismo responsable al mismo tiempo */
         if (error?.code === 11000) {
-            const otro = await ResponsableEvento.findOne({ nombre_normalizado: clave });
+            const otro = await ResponsableEvento.findOne({ nombre_normalizado: clave }).lean();
             if (otro) {
                 return { responsable: await asegurarColorResponsable(otro), creado: false };
             }

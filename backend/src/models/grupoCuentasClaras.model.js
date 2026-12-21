@@ -21,7 +21,8 @@ const grupoCuentasClarasSchema = new mongoose.Schema({
     fk_id_creador: {
         ref: USUARIO_COLLECTION_NAME,
         type: mongoose.Schema.Types.ObjectId,
-        required: true
+        required: true,
+        index: true
     },
     fecha_creacion: {
         type: Date,

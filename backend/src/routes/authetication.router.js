@@ -28,6 +28,10 @@ authRouter.get(
     '/verify-email/:verification_token',
     authController.verifyEmail)
 
+authRouter.post(
+    '/resend-verification-email',
+    authController.resendVerificationEmail)
+
 
 export default authRouter
 

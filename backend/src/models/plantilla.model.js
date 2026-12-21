@@ -52,7 +52,8 @@ const plantillaSchema = new mongoose.Schema({
     fk_id_creador: {
         ref: USUARIO_COLLECTION_NAME,
         type: mongoose.Schema.Types.ObjectId,
-        required: true
+        required: true,
+        index: true
     },
     veces_clonada: {
         type: Number,

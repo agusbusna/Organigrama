@@ -20,11 +20,16 @@ export async function obtenerGrupoConAcceso(grupo_id, usuario_id, { soloCreador 
     }
 
     const esCreador = String(grupo.fk_id_creador) === String(usuario_id);
-    const personaVinculada = await buscarPersonaPorGrupoYUsuario(grupo._id, usuario_id);
 
-    if (soloCreador && !esCreador) {
-        throw new ServerError("Solo el creador del grupo puede realizar esta acción", 403);
+    if (soloCreador) {
+        if (!esCreador) {
+            throw new ServerError("Solo el creador del grupo puede realizar esta acción", 403);
+        }
+
+        return { grupo, esCreador, personaVinculada: null };
     }
+
+    const personaVinculada = await buscarPersonaPorGrupoYUsuario(grupo._id, usuario_id);
 
     if (!esCreador && !personaVinculada) {
         throw new ServerError("No tenés permiso para acceder a este grupo", 403);

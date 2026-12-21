@@ -18,7 +18,8 @@ export async function obtenerListasPorUsuario(usuario_id) {
             ]
         })
         .sort({ fecha_actualizacion: -1, fecha_creacion: -1 })
-        .populate(POPULATE_LISTA);
+        .populate(POPULATE_LISTA)
+        .lean();
 }
 
 /* Documento sin popular: ideal para operar y guardar */
@@ -28,7 +29,7 @@ export async function obtenerListaPorId(lista_id) {
 
 /* Documento con creador y compartidos populados: ideal para serializar respuestas */
 export async function obtenerListaPobladaPorId(lista_id) {
-    return await Lista.findById(lista_id).populate(POPULATE_LISTA);
+    return await Lista.findById(lista_id).populate(POPULATE_LISTA).lean();
 }
 
 export async function crearLista(datos) {

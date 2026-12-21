@@ -8,7 +8,8 @@ export async function obtenerPlantillas(filtro = {}) {
     return await Plantilla
         .find(filtro)
         .sort({ fecha_creacion: -1 })
-        .populate("fk_id_creador", "nombre email");
+        .populate("fk_id_creador", "nombre email")
+        .lean();
 }
 
 export async function obtenerPlantillaPorId(plantilla_id) {
@@ -18,7 +19,8 @@ export async function obtenerPlantillaPorId(plantilla_id) {
 export async function obtenerPlantillaPopuladaPorId(plantilla_id) {
     return await Plantilla
         .findById(plantilla_id)
-        .populate("fk_id_creador", "nombre email");
+        .populate("fk_id_creador", "nombre email")
+        .lean();
 }
 
 export async function actualizarPlantillaPorId(plantilla_id, datos_actualizados) {

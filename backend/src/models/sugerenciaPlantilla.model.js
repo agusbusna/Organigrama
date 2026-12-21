@@ -25,7 +25,8 @@ const sugerenciaPlantillaSchema = new mongoose.Schema({
     fk_id_plantilla: {
         ref: PLANTILLA_COLLECTION_NAME,
         type: mongoose.Schema.Types.ObjectId,
-        required: true
+        required: true,
+        index: true
     },
     fk_id_usuario: {
         ref: USUARIO_COLLECTION_NAME,

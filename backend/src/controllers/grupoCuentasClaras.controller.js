@@ -21,7 +21,7 @@ import {
     eliminarGastosPorGrupo,
     obtenerGastosRawPorGrupo
 } from "../repository/gasto.repository.js";
-import { buscarUsuarioPorEmail, buscarUsuarioPorId } from "../repository/user.repository.js";
+import { buscarUsuarioPorEmailInsensible, buscarUsuarioPorId } from "../repository/user.repository.js";
 import ServerError from "../utils/serverError.utils.js";
 import {
     esObjectIdValido,
@@ -31,6 +31,10 @@ import {
 } from "../utils/validations.utils.js";
 import { obtenerGrupoConAcceso } from "../utils/cuentasClaras.utils.js";
 import { validarColorPaleta } from "../utils/colores.utils.js";
+
+function serializarGrupo(grupo) {
+    return typeof grupo.toObject === "function" ? grupo.toObject() : grupo;
+}
 
 function totalGastadoEnCentavos(gastos) {
     return gastos.reduce((acumulado, gasto) => acumulado + Math.round(gasto.monto * 100), 0);
@@ -80,7 +84,7 @@ class GrupoCuentasClarasController {
             message: "Grupo creado correctamente",
             data: {
                 grupo: {
-                    ...grupo.toObject(),
+                    ...serializarGrupo(grupo),
                     rol: "creador"
                 },
                 personas: [personaCreador]
@@ -99,7 +103,7 @@ class GrupoCuentasClarasController {
             const gastos = await obtenerGastosRawPorGrupo(grupo._id);
 
             gruposConResumen.push({
-                ...grupo.toObject(),
+                ...serializarGrupo(grupo),
                 rol: String(grupo.fk_id_creador) === String(request.user.id) ? "creador" : "integrante",
                 cantidad_personas: personas.length,
                 cantidad_gastos: gastos.length,
@@ -130,7 +134,7 @@ class GrupoCuentasClarasController {
             message: "Grupo obtenido correctamente",
             data: {
                 grupo: {
-                    ...grupo.toObject(),
+                    ...serializarGrupo(grupo),
                     rol: esCreador ? "creador" : "integrante",
                     persona_id: personaVinculada?._id ?? null
                 },
@@ -292,7 +296,7 @@ class GrupoCuentasClarasController {
                 throw new ServerError("Ya existe una persona con ese email en el grupo", 409);
             }
 
-            usuarioVinculado = await buscarUsuarioPorEmail(emailNormalizado);
+            usuarioVinculado = await buscarUsuarioPorEmailInsensible(emailNormalizado);
 
             if (usuarioVinculado) {
                 const yaVinculado = await buscarPersonaPorGrupoYUsuario(grupo._id, usuarioVinculado._id);
@@ -405,7 +409,7 @@ class GrupoCuentasClarasController {
                     throw new ServerError("Ya existe otra persona con ese email en el grupo", 409);
                 }
 
-                const usuario = await buscarUsuarioPorEmail(emailNormalizado);
+                const usuario = await buscarUsuarioPorEmailInsensible(emailNormalizado);
 
                 if (usuario) {
                     const yaVinculado = await buscarPersonaPorGrupoYUsuario(grupo._id, usuario._id);

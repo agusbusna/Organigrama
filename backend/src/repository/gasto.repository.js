@@ -13,26 +13,30 @@ export async function obtenerGastosPorGrupo(grupo_id, filtro = {}) {
     return await Gasto
         .find({ fk_id_grupo: grupo_id, ...filtro })
         .sort({ fecha: -1, fecha_creacion: -1 })
-        .populate(POPULATE_GASTO);
+        .populate(POPULATE_GASTO)
+        .lean();
 }
 
 /* Gastos sin popular, ideales para calcular balances y estadisticas */
 export async function obtenerGastosRawPorGrupo(grupo_id, filtro = {}) {
     return await Gasto
         .find({ fk_id_grupo: grupo_id, ...filtro })
-        .sort({ fecha: 1, fecha_creacion: 1 });
+        .sort({ fecha: 1, fecha_creacion: 1 })
+        .lean();
 }
 
 export async function obtenerGastoPorId(gasto_id) {
     return await Gasto
         .findById(gasto_id)
-        .populate(POPULATE_GASTO);
+        .populate(POPULATE_GASTO)
+        .lean();
 }
 
 export async function obtenerGastoPorIdYGrupo(gasto_id, grupo_id) {
     return await Gasto
         .findOne({ _id: gasto_id, fk_id_grupo: grupo_id })
-        .populate(POPULATE_GASTO);
+        .populate(POPULATE_GASTO)
+        .lean();
 }
 
 export async function actualizarGastoPorId(gasto_id, datos_actualizados) {

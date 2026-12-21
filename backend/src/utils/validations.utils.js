@@ -3,6 +3,10 @@ export function validarEmail(email) {
     return regex.test(email.trim());
 }
 
+export function normalizarEmail(email) {
+    return String(email).trim().toLowerCase();
+}
+
 export function validarStringRequerido(string){
     const condicion = string && typeof string === "string" && string.trim() !== ""
     return condicion

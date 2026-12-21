@@ -388,7 +388,11 @@ class ListaController {
         const { lista } = await obtenerListaConAcceso(request.params.lista_id, request.user.id, "ver");
         const esEvento = lista.tipo === "evento";
         const listaParaLeer = esEvento ? await obtenerListaPobladaPorId(lista._id) : lista;
-        const mapearItem = (item) => (esEvento ? serializarItem(item) : item.toObject());
+        const mapearItem = (item) => (
+            esEvento
+                ? serializarItem(item)
+                : (typeof item.toObject === "function" ? item.toObject() : { ...item })
+        );
 
         const itemsParaCargar = listaParaLeer.items
             .filter((item) => item.etapa_1 && !item.etapa_2)

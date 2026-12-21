@@ -8,11 +8,54 @@ Sintaxis:
 
 import ENVIRONMENT from "../config/environment.config.js"
 import mailerTransport from "../config/mailer.config.js"
-import { actualizarUsuarioPorId, buscarUsuarioPorEmail, buscarUsuarioPorId, crearUsuario } from "../repository/user.repository.js"
+import { actualizarUsuarioPorId, buscarUsuarioPorEmailInsensible, buscarUsuarioPorId, crearUsuario } from "../repository/user.repository.js"
 import ServerError from "../utils/serverError.utils.js"
-import { validarEmail, validarStringRequerido } from "../utils/validations.utils.js"
+import { normalizarEmail, validarEmail, validarStringRequerido } from "../utils/validations.utils.js"
+import { ASUNTO_EMAIL_VERIFICACION, construirHtmlEmailVerificacion } from "../utils/email.utils.js"
 import jwt from 'jsonwebtoken'
 import bcrypt from 'bcrypt'
+
+const EXPIRACION_TOKEN_VERIFICACION = "24h"
+const EXPIRACION_TOKEN_SESION = "7d"
+const TIPO_TOKEN_VERIFICACION = "verificacion"
+const TIPO_TOKEN_SESION = "sesion"
+
+function validarEmailRequerido(email, {
+    mensajeRequerido = "El campo mail es requerido",
+    mensajeFormato = "El campo mail debe tener un formato valido"
+} = {}) {
+    if (!validarStringRequerido(email)) {
+        throw new ServerError(mensajeRequerido, 400)
+    }
+
+    if (!validarEmail(email)) {
+        throw new ServerError(mensajeFormato, 400)
+    }
+
+    return normalizarEmail(email)
+}
+
+
+async function enviarEmailDeVerificacion(email, usuarioId) {
+    const token_de_verificacion = jwt.sign(
+        {
+            email: email,
+            id: usuarioId,
+            tipo: TIPO_TOKEN_VERIFICACION
+        },
+        ENVIRONMENT.JWT_SECRET_KEY,
+        { expiresIn: EXPIRACION_TOKEN_VERIFICACION }
+    )
+
+    const urlVerificacion = `${ENVIRONMENT.URL_BACKEND}/api/auth/verify-email/${token_de_verificacion}`
+
+    await mailerTransport.sendMail({
+        to: email,
+        from: ENVIRONMENT.GM_USERNAME,
+        subject: ASUNTO_EMAIL_VERIFICACION,
+        html: construirHtmlEmailVerificacion(urlVerificacion)
+    })
+}
 
 
 class AuthController {
@@ -20,13 +63,7 @@ class AuthController {
 
         const { name, email, password } = request.body
 
-        if (!validarStringRequerido(email)) {
-            throw new ServerError("El campo mail es requerido", 400)
-        }
-
-        if (!validarEmail(email)) {
-            throw new ServerError("El campo mail debe tener un formato valido", 400)
-        }
+        const emailNormalizado = validarEmailRequerido(email)
 
         if (!validarStringRequerido(name)) {
             throw new ServerError("El campo nombre es requerido", 400)
@@ -36,7 +73,7 @@ class AuthController {
             throw new ServerError("El campo password es requerido", 400)
         }
 
-        const usuarioExistente = await buscarUsuarioPorEmail(email)
+        const usuarioExistente = await buscarUsuarioPorEmailInsensible(emailNormalizado)
 
         if (usuarioExistente) {
             throw new ServerError('Ya existe un usuario asociado a ese mail', 409)
@@ -44,25 +81,14 @@ class AuthController {
 
         const hashedPassword = await bcrypt.hash(password, 12)
 
-        const usuarioCreado = await crearUsuario(name, email, hashedPassword)
+        const usuarioCreado = await crearUsuario(name, emailNormalizado, hashedPassword)
 
-        const token_de_verificacion = jwt.sign(
-            {
-                email: email,
-                id: usuarioCreado._id
-            },
-            ENVIRONMENT.JWT_SECRET_KEY
-        )
-
-        await mailerTransport.sendMail({
-            to: email,
-            from: ENVIRONMENT.GM_USERNAME,
-            subject: "Verifica tu correo electronico",
-            html: `
-                    <h1>Verifica tu correo electronico</h1>
-                    <a href='${ENVIRONMENT.URL_BACKEND}/api/auth/verify-email/${token_de_verificacion}'>Click aqui</a>
-                `
-        })
+        try {
+            await enviarEmailDeVerificacion(emailNormalizado, usuarioCreado._id)
+        } catch (error) {
+            /* La cuenta ya quedo creada; el usuario puede pedir el reenvio desde /resend-verification-email */
+            console.log('No se pudo enviar el email de verificacion:', error.message)
+        }
 
 
         return response.status(201).json({
@@ -71,7 +97,7 @@ class AuthController {
             data: {
                 uster_created: {
                     id: usuarioCreado._id,
-                    name: usuarioCreado.name,
+                    name: usuarioCreado.nombre,
                     email: usuarioCreado.email
                 },
                 id_created: usuarioCreado._id
@@ -82,19 +108,16 @@ class AuthController {
     async login (request, response) {
         const { email, password } = request.body
 
-        if (!validarStringRequerido(email)) {
-            throw new ServerError("Email es un valor requerido", 400)
-        }
-
-        if (!validarEmail(email)) {
-            throw new ServerError("El email no tiene un formato válido", 400)
-        }
+        const emailNormalizado = validarEmailRequerido(email, {
+            mensajeRequerido: "Email es un valor requerido",
+            mensajeFormato: "El email no tiene un formato válido"
+        })
 
         if (!validarStringRequerido(password)) {
             throw new ServerError("password es un valor requerido", 400)
         }
 
-        const usuario = await buscarUsuarioPorEmail(email)
+        const usuario = await buscarUsuarioPorEmailInsensible(emailNormalizado)
 
         if (!usuario) {
             throw new ServerError("Mail o contraseña incorrecta", 401)
@@ -114,9 +137,10 @@ class AuthController {
         IMPORTANTE: no colocar datos sensibles */
         const datos_sesion = {
             email: usuario.email,
-            name: usuario.name,
+            name: usuario.nombre,
             fecha_creacion: usuario.fecha_creacion,
-            id: usuario._id
+            id: usuario._id,
+            tipo: TIPO_TOKEN_SESION
         }
 
         /* Firmar un jsonwebtoken 
@@ -128,7 +152,8 @@ class AuthController {
         */
         const access_token = jwt.sign(
             datos_sesion,
-            ENVIRONMENT.JWT_SECRET_KEY
+            ENVIRONMENT.JWT_SECRET_KEY,
+            { expiresIn: EXPIRACION_TOKEN_SESION }
         )
 
         return response.status(200).json({
@@ -161,6 +186,10 @@ class AuthController {
             throw error
         }
 
+        if (datos_token.tipo !== TIPO_TOKEN_VERIFICACION) {
+            throw new ServerError("Token invalido", 401)
+        }
+
         const usuario = await buscarUsuarioPorId(datos_token.id)
 
         if (!usuario) {
@@ -181,6 +210,28 @@ class AuthController {
         return response.status(200).json({
             ok: true,
             message: "Email verificado correctamente"
+        })
+    }
+
+    async resendVerificationEmail (request, response) {
+        const { email } = request.body
+
+        const emailNormalizado = validarEmailRequerido(email)
+
+        const usuario = await buscarUsuarioPorEmailInsensible(emailNormalizado)
+
+        if (usuario && !usuario.email_verificado) {
+            try {
+                await enviarEmailDeVerificacion(usuario.email, usuario._id)
+            } catch (error) {
+                /* Respondemos igual de forma generica para no exponer si la cuenta existe */
+                console.log('No se pudo reenviar el email de verificacion:', error.message)
+            }
+        }
+
+        return response.status(200).json({
+            ok: true,
+            message: "Te enviaremos un mail con los pasos para verificar tu cuenta"
         })
     }
 }

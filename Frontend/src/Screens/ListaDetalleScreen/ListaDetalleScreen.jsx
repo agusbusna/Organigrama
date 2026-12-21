@@ -590,9 +590,7 @@ export default function ListaDetalleScreen() {
     const resumen = lista.resumen
     const items = lista.items || []
 
-    /* Listas normales: dos vistas con su propio avance.
-       - «Comprar» / «Preparar»: ítems que no se agregaron directo a «Cargar».
-       - «Cargar»: ítems ya comprados/listos o agregados directo (ej: la carpa). */
+
     const vistaCompra = lista.tipo === 'compra' ? 'Comprar' : 'Preparar'
     const itemsCompra = items.filter((item) => !item.directo_a_cargar)
     const pendientesCompra = itemsCompra.filter((item) => !item.etapa_1)
@@ -1060,9 +1058,6 @@ export default function ListaDetalleScreen() {
                                 <div className="progress">
                                     <div className="progress-bar success" style={{ width: `${porcentajeComprar}%` }}></div>
                                 </div>
-                                <p className="small muted" style={{ margin: '6px 0 0' }}>
-                                    Vista «{vistaCompra}»
-                                </p>
                             </div>
                             <div className="progress-group">
                                 <div className="progress-label">
@@ -1072,9 +1067,6 @@ export default function ListaDetalleScreen() {
                                 <div className="progress">
                                     <div className="progress-bar" style={{ width: `${porcentajeCarga}%` }}></div>
                                 </div>
-                                <p className="small muted" style={{ margin: '6px 0 0' }}>
-                                    Vista «Cargar»
-                                </p>
                             </div>
                         </div>
                     )}
@@ -1158,21 +1150,14 @@ export default function ListaDetalleScreen() {
 
                 <form className="card" style={{ marginBottom: 16 }} onSubmit={handleAgregarItem}>
                     <h2 className="card-title">Agregar ítem</h2>
-                    {esEvento && (
-                        <p className="muted small" style={{ marginTop: 0 }}>
-                            Asigná responsables al instante escribiéndolos entre paréntesis
-                            (<span className="strong">Licuadora (Agus)</span> o <span className="strong">Sábanas (Agus, Sofi)</span>)
-                            o elegilos/creá uno nuevo abajo. Si elegís abajo, se usan los seleccionados.
-                            Sin responsables, el ítem queda en «Sin asignar».
-                        </p>
-                    )}
+                    {esEvento}
                     <div className="form-grid">
                         <div className="field">
                             <label htmlFor="item-nombre">{esEvento ? 'Ítem' : 'Nombre'}</label>
                             <input
                                 className="input"
                                 id="item-nombre"
-                                placeholder={esEvento ? 'Ej: Sábanas (Agus, Sofi)' : 'Ej: Leche'}
+                                placeholder={esEvento ? 'Ej: Sábanas (pepe)' : 'Ej: Leche'}
                                 value={nuevoItem.nombre}
                                 onChange={(event) => setNuevoItem({ ...nuevoItem, nombre: event.target.value })}
                             />
@@ -1194,7 +1179,6 @@ export default function ListaDetalleScreen() {
                             <input
                                 className="input"
                                 id="item-notas"
-                                placeholder="Ej: deslactosada"
                                 value={nuevoItem.notas}
                                 onChange={(event) => setNuevoItem({ ...nuevoItem, notas: event.target.value })}
                             />
@@ -1208,11 +1192,8 @@ export default function ListaDetalleScreen() {
                                         checked={nuevoItem.directoACargar}
                                         onChange={(event) => setNuevoItem({ ...nuevoItem, directoACargar: event.target.checked })}
                                     />
-                                    Ya lo tengo en casa: agregarlo directo a «Cargar»
+                                    Agregar directo para «Cargar»
                                 </label>
-                                <p className="small muted" style={{ margin: 0 }}>
-                                    Para lo que no hay que comprar ni preparar (ej: la carpa). Queda pendiente en «Cargar» sin pasar por «{vistaCompra}».
-                                </p>
                             </div>
                         )}
                         {esEvento && (
@@ -1293,7 +1274,7 @@ export default function ListaDetalleScreen() {
                                 {items.length === 0 && (
                                     <div className="empty">
                                         <strong>La lista está vacía</strong>
-                                        Agregá tu primer ítem con el formulario de arriba. Podés escribir «Licuadora (Agus)» para asignar responsables al instante.
+                                        Agregá tu primer ítem con el formulario de arriba.
                                     </div>
                                 )}
 
@@ -1405,7 +1386,7 @@ export default function ListaDetalleScreen() {
                                             </div>
                                         ) : (
                                             <div className="alert alert-success">
-                                                ¡Todo listo! No queda nada pendiente de cargar.
+                                                ¡Todo listo! No queda nada pendiente por cargar.
                                             </div>
                                         )
                                     )}

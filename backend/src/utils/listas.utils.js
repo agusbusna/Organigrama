@@ -52,7 +52,10 @@ export function mensajePermisoLista(accion) {
 }
 
 /* Nombres por defecto de las dos etapas segun el tipo de lista.
-   En una lista de compras la etapa 1 es "Comprado" y la 2 "Cargado".
+   Las listas normales tienen dos vistas:
+   - "Comprar" (lista de compra) o "Preparar" (lista general): etapa 1.
+   - "Cargar": etapa 2.
+   En una lista de compras la etapa 1 se marca "Comprado" y la 2 "Cargado".
    En una lista general (ej. camping) la etapa 1 es "Listo" y la 2 "Cargado".
    En una lista de evento nace directamente en la etapa 2 (checklist): la etapa 1 no se usa. */
 export function etapasPorDefecto(tipo) {
@@ -114,16 +117,36 @@ export function normalizarItems(items) {
     return items.map((item, indice) => normalizarItem(item, indice));
 }
 
+/* Resumen de una lista. Ademas de los contadores historicos, calcula el avance de las dos vistas:
+   - Vista "Comprar"/"Preparar": solo los items que no se agregaron directo a Cargar.
+   - Vista "Cargar": los items que ya estan listos (etapa_1) o se agregaron directo.
+   Ejemplo: Comprado 8/10 y Cargado 3/8. */
 export function calcularResumenLista(lista) {
     const items = lista.items || [];
     const total_items = items.length;
+
+    const items_comprar = items.filter((item) => !item.directo_a_cargar);
+    const items_cargar = items.filter((item) => item.etapa_1);
+
+    const comprados = items_comprar.filter((item) => item.etapa_1).length;
+    const cargados = items_cargar.filter((item) => item.etapa_2).length;
+
     const etapa_1_completos = items.filter((item) => item.etapa_1).length;
     const etapa_2_completos = items.filter((item) => item.etapa_2).length;
     const pendientes_etapa_1 = total_items - etapa_1_completos;
-    const para_cargar = items.filter((item) => item.etapa_1 && !item.etapa_2).length;
+    const para_cargar = items_cargar.filter((item) => !item.etapa_2).length;
 
     return {
         total_items,
+        /* Vista "Comprar"/"Preparar" */
+        total_comprar: items_comprar.length,
+        comprados,
+        porcentaje_comprar: items_comprar.length ? Math.round((comprados / items_comprar.length) * 100) : 0,
+        /* Vista "Cargar" */
+        total_cargar: items_cargar.length,
+        cargados,
+        porcentaje_carga: items_cargar.length ? Math.round((cargados / items_cargar.length) * 100) : 0,
+        /* Contadores historicos (compatibilidad) */
         etapa_1_completos,
         etapa_2_completos,
         pendientes_etapa_1,

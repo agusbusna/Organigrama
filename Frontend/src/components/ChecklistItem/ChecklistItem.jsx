@@ -92,6 +92,14 @@ export default function ChecklistItem({
                 <div className="item-name">
                     {item.nombre}{' '}
                     {mostrarCantidad && <span className="badge badge-neutral">x{item.cantidad}</span>}
+                    {item.directo_a_cargar && (
+                        <>
+                            {' '}
+                            <span className="badge badge-info" title="Se agregó directo a la vista Cargar (ya lo tenés en casa)">
+                                Ya en casa
+                            </span>
+                        </>
+                    )}
                 </div>
                 {(item.notas || fechaMostrar) && (
                     <div className="item-meta">

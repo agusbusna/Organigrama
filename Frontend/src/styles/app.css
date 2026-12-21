@@ -77,10 +77,16 @@ h1, h2, h3, h4 {
     letter-spacing: -.02em;
 }
 
-.page-subtitle {
-    margin: 4px 0 0;
-    color: var(--muted);
-    max-width: 720px;
+/* Título de página con iconito de info (el subtítulo vive en el pop-up) */
+.title-with-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.title-with-info .page-title {
+    margin: 0;
 }
 
 .back-link {

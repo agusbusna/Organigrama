@@ -31,10 +31,16 @@ listaRouter.get(
     listaController.getParaCargar
 )
 
-// POST /api/listas/:lista_id/reiniciar (desmarca todos los checks)
+// POST /api/listas/:lista_id/reiniciar (botón "Reutilizar": desmarca todos los checks)
 listaRouter.post(
     '/:lista_id/reiniciar',
     listaController.reiniciar
+)
+
+// POST /api/listas/:lista_id/cargar-de-nuevo (desmarca solo los checks de "Cargar")
+listaRouter.post(
+    '/:lista_id/cargar-de-nuevo',
+    listaController.cargarDeNuevo
 )
 
 // GET /api/listas/:lista_id/compartidos (solo creador)

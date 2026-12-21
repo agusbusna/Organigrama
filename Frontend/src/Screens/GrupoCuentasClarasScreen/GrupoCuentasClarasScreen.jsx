@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import Encabezado from '../../components/Encabezado/Encabezado'
+import InfoTooltip from '../../components/InfoTooltip/InfoTooltip'
 import PersonaPill from '../../components/PersonaPill/PersonaPill'
 import SelectorColor from '../../components/SelectorColor/SelectorColor'
 import { useAuth } from '../../Context/AuthContext'
@@ -1724,8 +1725,14 @@ export default function GrupoCuentasClarasScreen() {
                             </span>
                             <span className="badge badge-neutral">Moneda: {moneda}</span>
                         </div>
-                        <h1 className="page-title">{grupo.nombre}</h1>
-                        {grupo.descripcion && <p className="page-subtitle">{grupo.descripcion}</p>}
+                        <div className="title-with-info">
+                            <h1 className="page-title">{grupo.nombre}</h1>
+                            {grupo.descripcion && (
+                                <InfoTooltip etiqueta="Descripción del grupo">
+                                    {grupo.descripcion}
+                                </InfoTooltip>
+                            )}
+                        </div>
                     </div>
 
                     {esCreador && !editandoGrupo && (

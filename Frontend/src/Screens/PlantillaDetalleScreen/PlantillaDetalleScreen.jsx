@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import Encabezado from '../../components/Encabezado/Encabezado'
+import InfoTooltip from '../../components/InfoTooltip/InfoTooltip'
 import { useAuth } from '../../Context/AuthContext'
 import {
     aceptarSugerencia,
@@ -535,8 +536,14 @@ export default function PlantillaDetalleScreen() {
                             </span>
                             {esCreador && <span className="badge badge-success">Sos el creador</span>}
                         </div>
-                        <h1 className="page-title">{plantilla.titulo}</h1>
-                        {plantilla.descripcion && <p className="page-subtitle">{plantilla.descripcion}</p>}
+                        <div className="title-with-info">
+                            <h1 className="page-title">{plantilla.titulo}</h1>
+                            {plantilla.descripcion && (
+                                <InfoTooltip etiqueta="Descripción de la plantilla">
+                                    {plantilla.descripcion}
+                                </InfoTooltip>
+                            )}
+                        </div>
                         <p className="small muted" style={{ margin: '6px 0 0' }}>
                             Creada por <span className="strong">{plantilla.fk_id_creador?.nombre || 'Usuario'}</span>
                             {' · '}Usada {plantilla.veces_clonada} {plantilla.veces_clonada === 1 ? 'vez' : 'veces'}

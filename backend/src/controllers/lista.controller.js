@@ -353,7 +353,8 @@ class ListaController {
         if (estado) {
             listasSerializadas = listasSerializadas.filter((lista) => {
                 const esEvento = lista.tipo === "evento";
-                const hechos = esEvento ? lista.resumen.etapa_2_completos : lista.resumen.etapa_1_completos;
+                /* En listas normales el avance de la vista "Comprar" no cuenta los ítems cargados directo. */
+                const hechos = esEvento ? lista.resumen.etapa_2_completos : lista.resumen.comprados;
 
                 if (estado === "pendiente") return hechos === 0;
                 if (estado === "completada") return lista.resumen.completada;
@@ -484,15 +485,33 @@ class ListaController {
     async addItem(request, response) {
         const { lista } = await obtenerListaConAcceso(request.params.lista_id, request.user.id, "agregar");
         const body = request.body || {};
+        const { directo_a_cargar } = body;
         let itemNormalizado;
 
+        if (directo_a_cargar !== undefined && typeof directo_a_cargar !== "boolean") {
+            throw new ServerError("directo_a_cargar debe ser booleano", 400);
+        }
+
         if (lista.tipo === "evento") {
+            if (directo_a_cargar) {
+                throw new ServerError("En las listas de evento todos los ítems van directo al checklist", 400);
+            }
             itemNormalizado = await normalizarItemEvento(body, 0);
         } else {
             if (body.responsables !== undefined) {
                 throw new ServerError("Los responsables solo se pueden asignar en listas de evento", 400);
             }
             itemNormalizado = normalizarItem(body, 0);
+
+            /* Ítem que ya está en casa: nace en la vista "Cargar" como pendiente,
+               sin pasar por "Comprar"/"Preparar". */
+            if (directo_a_cargar) {
+                itemNormalizado.etapa_1 = true;
+                itemNormalizado.etapa_2 = false;
+                itemNormalizado.fecha_etapa_1 = null;
+                itemNormalizado.fecha_etapa_2 = null;
+                itemNormalizado.directo_a_cargar = true;
+            }
         }
 
         lista.items.push(itemNormalizado);
@@ -732,7 +751,9 @@ class ListaController {
         });
     }
 
-    /* Desmarca todos los items para poder reutilizar la lista.
+    /* Botón "Reutilizar": desmarca todos los items y conserva items y cantidades.
+       Los items agregados directo a "Cargar" (ej: la carpa) no vuelven a "Comprar":
+       quedan pendientes de cargar en la vista "Cargar".
        En listas de evento tambien desmarca el llevado de cada responsable. */
     async reiniciar(request, response) {
         const { lista } = await obtenerListaConAcceso(request.params.lista_id, request.user.id, "editar");
@@ -750,10 +771,13 @@ class ListaController {
             });
         } else {
             lista.items.forEach((item) => {
-                item.etapa_1 = false;
                 item.etapa_2 = false;
-                item.fecha_etapa_1 = null;
                 item.fecha_etapa_2 = null;
+
+                if (!item.directo_a_cargar) {
+                    item.etapa_1 = false;
+                    item.fecha_etapa_1 = null;
+                }
             });
         }
 
@@ -762,7 +786,37 @@ class ListaController {
 
         return response.status(200).json({
             ok: true,
-            message: "Lista reiniciada correctamente",
+            message: "Lista reutilizada correctamente",
+            data: {
+                lista: await serializarListaParaUsuario(lista._id, request.user.id)
+            }
+        });
+    }
+
+    /* Opción "Cargar de nuevo": desmarca solo la etapa 2 (Cargado) para volver a
+       controlar que no quede nada al volver del camping. No toca "Comprar"/"Preparar".
+       En listas de evento desmarca el llevado de cada responsable. */
+    async cargarDeNuevo(request, response) {
+        const { lista } = await obtenerListaConAcceso(request.params.lista_id, request.user.id, "editar");
+
+        lista.items.forEach((item) => {
+            item.etapa_2 = false;
+            item.fecha_etapa_2 = null;
+
+            if (lista.tipo === "evento") {
+                (item.responsables || []).forEach((relacion) => {
+                    relacion.llevado = false;
+                    relacion.fecha_llevado = null;
+                });
+            }
+        });
+
+        lista.fecha_actualizacion = new Date();
+        await guardarLista(lista);
+
+        return response.status(200).json({
+            ok: true,
+            message: "Se desmarcaron los ítems cargados",
             data: {
                 lista: await serializarListaParaUsuario(lista._id, request.user.id)
             }

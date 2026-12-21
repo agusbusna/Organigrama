@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import ChecklistItem from '../../components/ChecklistItem/ChecklistItem'
 import Encabezado from '../../components/Encabezado/Encabezado'
+import InfoTooltip from '../../components/InfoTooltip/InfoTooltip'
 import PersonaPill from '../../components/PersonaPill/PersonaPill'
 import ResponsableSelector from '../../components/ResponsableSelector/ResponsableSelector'
 import SelectorColor from '../../components/SelectorColor/SelectorColor'
@@ -10,6 +11,7 @@ import {
     actualizarItem,
     actualizarLista,
     agregarItem,
+    cargarDeNuevoLista,
     checkearItem,
     checkearItemEvento,
     compartirLista,
@@ -27,7 +29,7 @@ import {
 import { colorSeguro } from '../../utils/colores'
 import './ListaDetalleScreen.css'
 
-const ITEM_VACIO = { nombre: '', cantidad: '1', notas: '', responsables: [] }
+const ITEM_VACIO = { nombre: '', cantidad: '1', notas: '', responsables: [], directoACargar: false }
 
 export default function ListaDetalleScreen() {
     const { listaId } = useParams()
@@ -267,6 +269,13 @@ export default function ListaDetalleScreen() {
             body.responsables = nuevoItem.responsables
         }
 
+        /* En listas normales se puede agregar directo a «Cargar» lo que ya está en casa. */
+        const directoACargar = !esEvento && nuevoItem.directoACargar
+
+        if (directoACargar) {
+            body.directo_a_cargar = true
+        }
+
         const data = await agregarItem(listaId, body)
 
         if (!data.ok) {
@@ -276,9 +285,13 @@ export default function ListaDetalleScreen() {
 
         setLista(data.data.lista)
         setNuevoItem(ITEM_VACIO)
+        setErrorItem('')
 
         if (esEvento) {
             await refrescarCatalogoResponsables()
+        } else if (directoACargar) {
+            setTab('etapa2')
+            setMensaje(`"${nuevoItem.nombre.trim()}" se agregó directo a «Cargar».`)
         }
     }
 
@@ -411,9 +424,10 @@ export default function ListaDetalleScreen() {
     async function handleReiniciar() {
         limpiarAvisos()
 
+        const hayDirectos = (lista.items || []).some((item) => item.directo_a_cargar)
         const textoConfirmar = esEvento
             ? '¿Desmarcar todos los ítems y el llevado de cada responsable?'
-            : '¿Desmarcar todos los ítems de las dos etapas?'
+            : '¿Reutilizar la lista? Se desmarcan los ítems y se conservan los ítems y las cantidades.'
 
         if (!window.confirm(textoConfirmar)) {
             return
@@ -432,8 +446,32 @@ export default function ListaDetalleScreen() {
             setMensaje('Lista reiniciada: todos los ítems y responsables quedaron sin marcar.')
         } else {
             setTab('etapa1')
-            setMensaje('Lista reiniciada: todos los ítems quedaron sin marcar.')
+            setMensaje(
+                hayDirectos
+                    ? 'Lista reutilizada: se desmarcaron los ítems. Los de «Cargar» siguen pendientes.'
+                    : 'Lista reutilizada: se desmarcaron los ítems y se conservan las cantidades.'
+            )
         }
+    }
+
+    /* Desmarca solo «Cargado» para volver a controlar que no quede nada al volver. */
+    async function handleCargarDeNuevo() {
+        limpiarAvisos()
+
+        if (!window.confirm(`¿Desmarcar solo «${lista.nombre_etapa_2}»? Los ítems van a quedar pendientes de cargar de nuevo.`)) {
+            return
+        }
+
+        const data = await cargarDeNuevoLista(listaId)
+
+        if (!data.ok) {
+            setError(data.message)
+            return
+        }
+
+        setLista(data.data.lista)
+        setTab('etapa2')
+        setMensaje(`Se desmarcó «${lista.nombre_etapa_2}»: podés volver a controlar la carga.`)
     }
 
     async function handleGuardarComoPlantilla() {
@@ -551,10 +589,22 @@ export default function ListaDetalleScreen() {
 
     const resumen = lista.resumen
     const items = lista.items || []
-    const pendientesEtapa1 = items.filter((item) => !item.etapa_1)
-    const listosEtapa1 = items.filter((item) => item.etapa_1)
-    const paraCargar = items.filter((item) => item.etapa_1 && !item.etapa_2)
-    const cargados = items.filter((item) => item.etapa_2)
+
+    /* Listas normales: dos vistas con su propio avance.
+       - «Comprar» / «Preparar»: ítems que no se agregaron directo a «Cargar».
+       - «Cargar»: ítems ya comprados/listos o agregados directo (ej: la carpa). */
+    const vistaCompra = lista.tipo === 'compra' ? 'Comprar' : 'Preparar'
+    const itemsCompra = items.filter((item) => !item.directo_a_cargar)
+    const pendientesCompra = itemsCompra.filter((item) => !item.etapa_1)
+    const comprados = itemsCompra.filter((item) => item.etapa_1)
+    const itemsEnCarga = items.filter((item) => item.etapa_1)
+    const paraCargar = itemsEnCarga.filter((item) => !item.etapa_2)
+    const cargados = itemsEnCarga.filter((item) => item.etapa_2)
+    const porcentajeComprar = resumen.porcentaje_comprar
+        ?? (itemsCompra.length ? Math.round((comprados.length / itemsCompra.length) * 100) : 0)
+    const porcentajeCarga = resumen.porcentaje_carga
+        ?? (itemsEnCarga.length ? Math.round((cargados.length / itemsEnCarga.length) * 100) : 0)
+    const hayMarcasLista = items.some((item) => (!item.directo_a_cargar && item.etapa_1) || item.etapa_2)
 
     const rol = lista.rol || 'creador'
     const esCreador = rol === 'creador'
@@ -800,8 +850,14 @@ export default function ListaDetalleScreen() {
                             {resumen.completada && <span className="badge badge-success">Completada</span>}
                             {lista.fk_id_plantilla_origen && <span className="badge badge-neutral">Creada desde plantilla</span>}
                         </div>
-                        <h1 className="page-title">{lista.titulo}</h1>
-                        {lista.descripcion && <p className="page-subtitle">{lista.descripcion}</p>}
+                        <div className="title-with-info">
+                            <h1 className="page-title">{lista.titulo}</h1>
+                            {lista.descripcion && (
+                                <InfoTooltip etiqueta="Descripción de la lista">
+                                    {lista.descripcion}
+                                </InfoTooltip>
+                            )}
+                        </div>
                         {!esCreador && (
                             <p className="small muted" style={{ margin: '4px 0 0' }}>
                                 Creada por <span className="strong">{creador?.nombre || 'otro usuario'}</span>
@@ -833,11 +889,23 @@ export default function ListaDetalleScreen() {
                                 type="button"
                                 className="btn btn-secondary"
                                 onClick={handleReiniciar}
-                                disabled={esEvento
-                                    ? !hayMarcasEvento
-                                    : resumen.etapa_1_completos === 0 && resumen.etapa_2_completos === 0}
+                                disabled={esEvento ? !hayMarcasEvento : !hayMarcasLista}
+                                title={esEvento
+                                    ? 'Desmarca todos los ítems y el llevado de cada responsable'
+                                    : 'Desmarca todo y conserva los ítems y las cantidades'}
                             >
-                                Reiniciar checks
+                                {esEvento ? 'Reiniciar checks' : 'Reutilizar'}
+                            </button>
+                        )}
+                        {!esEvento && puedeEditar && (
+                            <button
+                                type="button"
+                                className="btn btn-secondary"
+                                onClick={handleCargarDeNuevo}
+                                disabled={cargados.length === 0}
+                                title={`Desmarca solo «${lista.nombre_etapa_2}» para volver a controlar la carga`}
+                            >
+                                Cargar de nuevo
                             </button>
                         )}
                         {esCreador && !esEvento && (
@@ -986,21 +1054,27 @@ export default function ListaDetalleScreen() {
                         <div className="grid grid-2">
                             <div className="progress-group">
                                 <div className="progress-label">
-                                    <span>Etapa 1 · {lista.nombre_etapa_1}</span>
-                                    <span>{resumen.etapa_1_completos}/{resumen.total_items}</span>
+                                    <span>{lista.nombre_etapa_1}</span>
+                                    <span>{comprados.length}/{itemsCompra.length}</span>
                                 </div>
                                 <div className="progress">
-                                    <div className="progress-bar success" style={{ width: `${resumen.porcentaje_etapa_1}%` }}></div>
+                                    <div className="progress-bar success" style={{ width: `${porcentajeComprar}%` }}></div>
                                 </div>
+                                <p className="small muted" style={{ margin: '6px 0 0' }}>
+                                    Vista «{vistaCompra}»
+                                </p>
                             </div>
                             <div className="progress-group">
                                 <div className="progress-label">
-                                    <span>Etapa 2 · {lista.nombre_etapa_2}</span>
-                                    <span>{resumen.etapa_2_completos}/{resumen.total_items}</span>
+                                    <span>{lista.nombre_etapa_2}</span>
+                                    <span>{cargados.length}/{itemsEnCarga.length}</span>
                                 </div>
                                 <div className="progress">
-                                    <div className="progress-bar" style={{ width: `${resumen.porcentaje_etapa_2}%` }}></div>
+                                    <div className="progress-bar" style={{ width: `${porcentajeCarga}%` }}></div>
                                 </div>
+                                <p className="small muted" style={{ margin: '6px 0 0' }}>
+                                    Vista «Cargar»
+                                </p>
                             </div>
                         </div>
                     )}
@@ -1125,6 +1199,22 @@ export default function ListaDetalleScreen() {
                                 onChange={(event) => setNuevoItem({ ...nuevoItem, notas: event.target.value })}
                             />
                         </div>
+                        {!esEvento && (
+                            <div className="field field-full">
+                                <label className="check-option" htmlFor="item-directo-cargar">
+                                    <input
+                                        id="item-directo-cargar"
+                                        type="checkbox"
+                                        checked={nuevoItem.directoACargar}
+                                        onChange={(event) => setNuevoItem({ ...nuevoItem, directoACargar: event.target.checked })}
+                                    />
+                                    Ya lo tengo en casa: agregarlo directo a «Cargar»
+                                </label>
+                                <p className="small muted" style={{ margin: 0 }}>
+                                    Para lo que no hay que comprar ni preparar (ej: la carpa). Queda pendiente en «Cargar» sin pasar por «{vistaCompra}».
+                                </p>
+                            </div>
+                        )}
                         {esEvento && (
                             <div className="field field-full">
                                 <label>Responsables (opcional)</label>
@@ -1138,7 +1228,9 @@ export default function ListaDetalleScreen() {
                             </div>
                         )}
                         <div className="field">
-                            <button type="submit" className="btn btn-primary">+ Agregar ítem</button>
+                            <button type="submit" className="btn btn-primary">
+                                {!esEvento && nuevoItem.directoACargar ? '+ Agregar a Cargar' : '+ Agregar ítem'}
+                            </button>
                         </div>
                     </div>
                     {errorItem && <div className="alert alert-error mt-8">{errorItem}</div>}
@@ -1243,16 +1335,16 @@ export default function ListaDetalleScreen() {
                                 className={`tab ${tab === 'etapa1' ? 'active' : ''}`}
                                 onClick={() => setTab('etapa1')}
                             >
-                                1. {lista.nombre_etapa_1}
-                                <span className="tab-count">{resumen.etapa_1_completos}/{resumen.total_items}</span>
+                                {vistaCompra}
+                                <span className="tab-count">{comprados.length}/{itemsCompra.length}</span>
                             </button>
                             <button
                                 type="button"
                                 className={`tab ${tab === 'etapa2' ? 'active' : ''}`}
                                 onClick={() => setTab('etapa2')}
                             >
-                                2. {lista.nombre_etapa_2}
-                                <span className="tab-count">{resumen.etapa_2_completos}/{resumen.total_items}</span>
+                                Cargar
+                                <span className="tab-count">{cargados.length}/{itemsEnCarga.length}</span>
                             </button>
                         </div>
 
@@ -1260,27 +1352,36 @@ export default function ListaDetalleScreen() {
                             {tab === 'etapa1' && (
                                 <div className="stack">
 
-                                    {items.length === 0 && (
+                                    {itemsCompra.length === 0 && (
                                         <div className="empty">
-                                            <strong>La lista está vacía</strong>
-                                            Agregá tu primer ítem con el formulario de arriba.
+                                            {items.length === 0 ? (
+                                                <>
+                                                    <strong>La lista está vacía</strong>
+                                                    Agregá tu primer ítem con el formulario de arriba.
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <strong>No hay ítems en «{vistaCompra}»</strong>
+                                                    Todos los ítems se agregaron directo a «Cargar». Podés sumar ítems nuevos con el formulario de arriba.
+                                                </>
+                                            )}
                                         </div>
                                     )}
 
-                                    {pendientesEtapa1.length > 0 && (
+                                    {pendientesCompra.length > 0 && (
                                         <div>
-                                            <h3 className="section-title">Pendientes ({pendientesEtapa1.length})</h3>
+                                            <h3 className="section-title">Pendientes ({pendientesCompra.length})</h3>
                                             <div className="check-list">
-                                                {pendientesEtapa1.map((item) => renderItem(item, 1, false))}
+                                                {pendientesCompra.map((item) => renderItem(item, 1, false))}
                                             </div>
                                         </div>
                                     )}
 
-                                    {listosEtapa1.length > 0 && (
+                                    {comprados.length > 0 && (
                                         <div>
-                                            <h3 className="section-title">{lista.nombre_etapa_1} ({listosEtapa1.length})</h3>
+                                            <h3 className="section-title">{lista.nombre_etapa_1} ({comprados.length})</h3>
                                             <div className="check-list">
-                                                {listosEtapa1.map((item) => renderItem(item, 1, true))}
+                                                {comprados.map((item) => renderItem(item, 1, true))}
                                             </div>
                                         </div>
                                     )}
@@ -1290,22 +1391,28 @@ export default function ListaDetalleScreen() {
                             {tab === 'etapa2' && (
                                 <div className="stack">
 
-                                    {listosEtapa1.length === 0 && (
+                                    {itemsEnCarga.length === 0 && (
                                         <div className="empty">
                                             <strong>Todavía no hay ítems para cargar</strong>
-                                            Primero marcá ítems en la etapa «{lista.nombre_etapa_1}».
+                                            Marcá ítems como «{lista.nombre_etapa_1}» en «{vistaCompra}» o agregá directo a «Cargar» lo que ya tenés en casa.
                                         </div>
                                     )}
 
-                                    {listosEtapa1.length > 0 && paraCargar.length === 0 && (
-                                        <div className="alert alert-success">
-                                            ¡Todo listo! No quedan ítems pendientes de cargar.
-                                        </div>
+                                    {itemsEnCarga.length > 0 && paraCargar.length === 0 && (
+                                        pendientesCompra.length > 0 ? (
+                                            <div className="alert alert-info">
+                                                Los ítems de «Cargar» están completos. Quedan {pendientesCompra.length} ítem(s) pendientes en «{vistaCompra}».
+                                            </div>
+                                        ) : (
+                                            <div className="alert alert-success">
+                                                ¡Todo listo! No queda nada pendiente de cargar.
+                                            </div>
+                                        )
                                     )}
 
                                     {paraCargar.length > 0 && (
                                         <div>
-                                            <h3 className="section-title">ITEMS ({paraCargar.length})</h3>
+                                            <h3 className="section-title">Para cargar ({paraCargar.length})</h3>
                                             <div className="check-list">
                                                 {paraCargar.map((item) => renderItem(item, 2, false))}
                                             </div>

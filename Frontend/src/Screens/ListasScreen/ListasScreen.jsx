@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import Encabezado from '../../components/Encabezado/Encabezado'
+import InfoTooltip from '../../components/InfoTooltip/InfoTooltip'
 import { crearLista, eliminarLista, obtenerListas } from '../../services/listaService'
 import './ListasScreen.css'
 
@@ -128,13 +129,16 @@ export default function ListasScreen() {
             <main className="page">
                 <div className="page-header">
                     <div>
-                        <h1 className="page-title">Mis listas</h1>
-                        <p className="page-subtitle">
-                            Armá listas de compras o listas generales (camping, viaje, mudanza...), donde cada ítem se marca primero
-                            en la etapa 1 y después pasa a la etapa 2 para confirmar que se cargó. También podés crear listas de evento
-                            con responsables: un checklist directo donde cada persona marca lo que lleva.
-                            Acá aparecen además las listas que otros usuarios compartieron con vos.
-                        </p>
+                        <div className="title-with-info">
+                            <h1 className="page-title">Mis listas</h1>
+                            <InfoTooltip etiqueta="Cómo funcionan las listas">
+                                Armá listas de compras o generales (camping, viaje, mudanza...) con dos vistas: «Comprar» (o «Preparar»)
+                                y «Cargar». Al marcar un ítem como comprado o listo aparece pendiente en «Cargar»; también podés agregar
+                                directo a «Cargar» lo que ya tenés en casa. Además podés crear listas de evento con responsables:
+                                un checklist directo donde cada persona marca lo que lleva. Acá aparecen también las listas que otros
+                                usuarios compartieron con vos.
+                            </InfoTooltip>
+                        </div>
                     </div>
                     <button
                         type="button"
@@ -163,14 +167,14 @@ export default function ListasScreen() {
                             <div className="field">
                                 <label htmlFor="tipo">Tipo de lista</label>
                                 <select className="select" id="tipo" name="tipo" value={form.tipo} onChange={handleChange}>
-                                    <option value="compra">Lista normal · Compra (etapa 1: Comprado / etapa 2: Cargado)</option>
-                                    <option value="general">Lista normal · General (etapa 1: Listo / etapa 2: Cargado)</option>
+                                    <option value="compra">Lista normal · Compra (Comprar → Cargar)</option>
+                                    <option value="general">Lista normal · General (Preparar → Cargar)</option>
                                     <option value="evento">Lista de evento con responsables (checklist directo)</option>
                                 </select>
                                 <p className="small muted" style={{ margin: '6px 0 0' }}>
                                     {esEventoForm
-                                        ? 'Nace como checklist (no tiene etapa 1). Cada ítem puede tener uno o varios responsables, con pestañas por persona y tildado por persona.'
-                                        : 'Comportamiento de siempre: los ítems pasan por etapa 1 y después por etapa 2.'}
+                                        ? 'Nace como checklist (no tiene vista Comprar/Preparar). Cada ítem puede tener uno o varios responsables, con pestañas por persona y tildado por persona.'
+                                        : 'Una lista con dos vistas: al marcar un ítem como comprado o listo aparece pendiente en «Cargar». También podés agregar ítems directo a «Cargar».'}
                                 </p>
                             </div>
                             <div className="field field-full">
@@ -309,19 +313,29 @@ export default function ListasScreen() {
                                                 <div className="progress-group">
                                                     <div className="progress-label">
                                                         <span>{lista.nombre_etapa_1}</span>
-                                                        <span>{resumen.etapa_1_completos}/{resumen.total_items}</span>
+                                                        <span>
+                                                            {resumen.comprados ?? resumen.etapa_1_completos}/{resumen.total_comprar ?? resumen.total_items}
+                                                        </span>
                                                     </div>
                                                     <div className="progress">
-                                                        <div className="progress-bar success" style={{ width: `${resumen.porcentaje_etapa_1}%` }}></div>
+                                                        <div
+                                                            className="progress-bar success"
+                                                            style={{ width: `${resumen.porcentaje_comprar ?? resumen.porcentaje_etapa_1}%` }}
+                                                        ></div>
                                                     </div>
                                                 </div>
                                                 <div className="progress-group">
                                                     <div className="progress-label">
                                                         <span>{lista.nombre_etapa_2}</span>
-                                                        <span>{resumen.etapa_2_completos}/{resumen.total_items}</span>
+                                                        <span>
+                                                            {resumen.etapa_2_completos}/{resumen.total_cargar ?? resumen.total_items}
+                                                        </span>
                                                     </div>
                                                     <div className="progress">
-                                                        <div className="progress-bar" style={{ width: `${resumen.porcentaje_etapa_2}%` }}></div>
+                                                        <div
+                                                            className="progress-bar"
+                                                            style={{ width: `${resumen.porcentaje_carga ?? resumen.porcentaje_etapa_2}%` }}
+                                                        ></div>
                                                     </div>
                                                 </div>
                                             </>

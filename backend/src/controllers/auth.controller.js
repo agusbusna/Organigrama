@@ -186,7 +186,9 @@ class AuthController {
             throw error
         }
 
-        if (datos_token.tipo !== TIPO_TOKEN_VERIFICACION) {
+        /* Los tokens nuevos llevan tipo: "verificacion". Los generados antes de agregar
+           ese campo no lo traen, pero siguen siendo validos si su firma es correcta. */
+        if (datos_token.tipo && datos_token.tipo !== TIPO_TOKEN_VERIFICACION) {
             throw new ServerError("Token invalido", 401)
         }
 

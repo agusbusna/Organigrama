@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import Encabezado from '../../components/Encabezado/Encabezado'
+import InfoTooltip from '../../components/InfoTooltip/InfoTooltip'
 import { crearGrupo, eliminarGrupo, obtenerGrupos } from '../../services/cuentasClarasService'
 import { formatearFechaHora, formatearMoneda } from '../../utils/formato'
 import './CuentasClarasScreen.css'
@@ -115,12 +116,14 @@ export default function CuentasClarasScreen() {
             <main className="page">
                 <div className="page-header">
                     <div>
-                        <h1 className="page-title">Cuentas Claras</h1>
-                        <p className="page-subtitle">
-                            Dividí gastos en grupo sin vueltas: cargá quiénes participan (estén o no registrados en la app),
-                            anotá quién pagó cada gasto y la app calcula cuánto debe cada uno y a quién pagarle.
-                            También vas a ver estadísticas por categoría, por mes y por persona.
-                        </p>
+                        <div className="title-with-info">
+                            <h1 className="page-title">Cuentas Claras</h1>
+                            <InfoTooltip etiqueta="Cómo funciona Cuentas Claras">
+                                Dividí gastos en grupo sin vueltas: cargá quiénes participan (estén o no registrados en la app),
+                                anotá quién pagó cada gasto y la app calcula cuánto debe cada uno y a quién pagarle.
+                                También vas a ver estadísticas por categoría, por mes y por persona.
+                            </InfoTooltip>
+                        </div>
                     </div>
                     <button
                         type="button"

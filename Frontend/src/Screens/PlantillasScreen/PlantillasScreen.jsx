@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import Encabezado from '../../components/Encabezado/Encabezado'
+import InfoTooltip from '../../components/InfoTooltip/InfoTooltip'
 import { crearPlantilla, obtenerPlantillas } from '../../services/plantillaService'
 import './PlantillasScreen.css'
 
@@ -114,12 +115,14 @@ export default function PlantillasScreen() {
             <main className="page">
                 <div className="page-header">
                     <div>
-                        <h1 className="page-title">Plantillas</h1>
-                        <p className="page-subtitle">
-                            Plantillas públicas creadas por la comunidad. Al usar una plantilla se clona en una lista
-                            nueva y propia: podés editarla libremente sin modificar la original. También podés sugerir
-                            mejoras para que el creador las acepte o rechace.
-                        </p>
+                        <div className="title-with-info">
+                            <h1 className="page-title">Plantillas</h1>
+                            <InfoTooltip etiqueta="Cómo funcionan las plantillas">
+                                Plantillas públicas creadas por la comunidad. Al usar una plantilla se clona en una lista
+                                nueva y propia: podés editarla libremente sin modificar la original. También podés sugerir
+                                mejoras para que el creador las acepte o rechace.
+                            </InfoTooltip>
+                        </div>
                     </div>
                     <button
                         type="button"

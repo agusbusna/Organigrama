@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import Encabezado from '../../components/Encabezado/Encabezado'
+import InfoTooltip from '../../components/InfoTooltip/InfoTooltip'
 import { useAuth } from '../../Context/AuthContext'
 import './HomeScreen.css'
 
@@ -40,12 +41,14 @@ export default function HomeScreen() {
             <main className="page">
                 <div className="page-header">
                     <div>
-                        <h1 className="page-title">
-                            ¡Hola{user?.name ? `, ${user.name}` : ''}!
-                        </h1>
-                        <p className="page-subtitle">
-                            Este es tu panel de organización. Elegí uno de los módulos para empezar:
-                        </p>
+                        <div className="title-with-info">
+                            <h1 className="page-title">
+                                ¡Hola{user?.name ? `, ${user.name}` : ''}!
+                            </h1>
+                            <InfoTooltip etiqueta="Para qué sirve este panel">
+                                Este es tu panel de organización. Elegí uno de los módulos para empezar.
+                            </InfoTooltip>
+                        </div>
                     </div>
                 </div>
 

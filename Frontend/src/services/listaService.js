@@ -53,6 +53,11 @@ export function reiniciarLista(lista_id) {
     return apiRequest(`${BASE}/${lista_id}/reiniciar`, { method: 'POST' })
 }
 
+/* Desmarca solo la vista "Cargar" (etapa 2) para volver a controlar la carga. */
+export function cargarDeNuevoLista(lista_id) {
+    return apiRequest(`${BASE}/${lista_id}/cargar-de-nuevo`, { method: 'POST' })
+}
+
 export function guardarListaComoPlantilla(lista_id, datos = {}) {
     return apiRequest(`${BASE}/${lista_id}/guardar-como-plantilla`, { method: 'POST', body: datos })
 }

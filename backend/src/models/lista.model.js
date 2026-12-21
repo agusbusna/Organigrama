@@ -37,12 +37,13 @@ const itemListaSchema = new mongoose.Schema({
         default: "",
         trim: true
     },
-    /* Etapa 1: Comprado / Listo */
+    /* Vista "Comprar" / "Preparar": Comprado / Listo.
+       Al marcarse, el ítem pasa automaticamente como pendiente a la vista "Cargar". */
     etapa_1: {
         type: Boolean,
         default: false
     },
-    /* Etapa 2: Cargado (en el auto, mochila, etc.) */
+    /* Vista "Cargar": Cargado (en el auto, mochila, etc.) */
     etapa_2: {
         type: Boolean,
         default: false
@@ -54,6 +55,12 @@ const itemListaSchema = new mongoose.Schema({
     fecha_etapa_2: {
         type: Date,
         default: null
+    },
+    /* true si el ítem se agrego directo a "Cargar" (ej: la carpa, algo que ya está en casa).
+       Nace en la vista "Cargar" sin pasar por "Comprar" y se mantiene ahí al reutilizar la lista. */
+    directo_a_cargar: {
+        type: Boolean,
+        default: false
     },
     /* Responsables del item (solo listas de tipo "evento"). Puede quedar vacio = "Sin asignar" */
     responsables: {
@@ -95,7 +102,7 @@ const listaSchema = new mongoose.Schema({
         trim: true
     },
     /* Tipos:
-       - "compra" / "general": listas normales con etapa 1 y etapa 2.
+       - "compra" / "general": listas normales con dos vistas: "Comprar" (o "Preparar") y "Cargar".
        - "evento": lista de evento con responsables; nace en etapa 2 (checklist) y el tildado es por responsable. */
     tipo: {
         type: String,

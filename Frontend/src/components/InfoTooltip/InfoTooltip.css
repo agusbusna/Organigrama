@@ -1,0 +1,72 @@
+/* Iconito de info con pop-up desplegable (reemplaza los subtitulos fijos de las cabeceras) */
+
+.info-tooltip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    vertical-align: middle;
+}
+
+.info-trigger {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: var(--muted);
+    cursor: help;
+    transition: color .15s ease, border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+
+.info-trigger:hover,
+.info-trigger:focus-visible {
+    color: var(--primary);
+    border-color: var(--primary);
+    background: var(--primary-soft);
+    outline: none;
+}
+
+.info-trigger:focus-visible {
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, .18);
+}
+
+.info-trigger svg {
+    display: block;
+}
+
+.info-popover {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: var(--info-shift, 0px);
+    z-index: 40;
+    width: max-content;
+    max-width: min(360px, calc(100vw - 24px));
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #fff;
+    color: #334155;
+    font-size: .86rem;
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: 0;
+    text-align: left;
+    text-transform: none;
+    white-space: normal;
+    box-shadow: 0 16px 36px -14px rgba(15, 23, 42, .35);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-4px);
+    pointer-events: none;
+    transition: opacity .15s ease, transform .15s ease, visibility .15s ease;
+}
+
+.info-popover.open {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}

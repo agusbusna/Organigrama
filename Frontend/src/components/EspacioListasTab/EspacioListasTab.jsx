@@ -38,7 +38,6 @@ export default function EspacioListasTab({
         titulo: '',
         descripcion: '',
         usar_segunda_etapa: true,
-        usar_responsables: false,
         items_texto: ''
     })
     const [creando, setCreando] = useState(false)
@@ -114,7 +113,6 @@ export default function EspacioListasTab({
             titulo: '',
             descripcion: '',
             usar_segunda_etapa: true,
-            usar_responsables: false,
             items_texto: ''
         })
         setMostrarCrear(false)
@@ -177,7 +175,7 @@ export default function EspacioListasTab({
             cantidad_texto: cantidadRapida.trim()
         }
 
-        if (listaActiva.usar_responsables && respRapidos.length > 0) {
+        if (respRapidos.length > 0) {
             body.responsables = respRapidos
         }
 
@@ -252,6 +250,13 @@ export default function EspacioListasTab({
 
     const listaActiva = listas.find((l) => l._id === listaActivaId) || null
     const miIdStr = miParticipanteId ? String(miParticipanteId) : ''
+
+    /* El usuario actual (invitado o con cuenta) aparece siempre primero como opcion elegible */
+    const participantesOrdenados = [...participantes].sort((a, b) => {
+        const aEsYo = miIdStr && String(a._id) === miIdStr ? 1 : 0
+        const bEsYo = miIdStr && String(b._id) === miIdStr ? 1 : 0
+        return bEsYo - aEsYo
+    })
 
     const itemsFiltrados = (listaActiva?.items || []).filter((item) => {
         if (soloPendientes && item.etapa_2) return false
@@ -360,7 +365,7 @@ export default function EspacioListasTab({
                         </div>
                     </div>
 
-                    <div className="opciones-simples-grid">
+                    <div className="opciones-simples-grid" style={{ gridTemplateColumns: '1fr' }}>
                         <label className="opcion-simple-card">
                             <input
                                 type="checkbox"
@@ -370,21 +375,7 @@ export default function EspacioListasTab({
                             <span>
                                 <strong>¿Confirmar carga en una segunda etapa?</strong>
                                 <span className="tiny muted" style={{ display: 'block' }}>
-                                    Ej: primero «Comprado», después «Cargado».
-                                </span>
-                            </span>
-                        </label>
-
-                        <label className="opcion-simple-card">
-                            <input
-                                type="checkbox"
-                                checked={formLista.usar_responsables}
-                                onChange={(e) => setFormLista((p) => ({ ...p, usar_responsables: e.target.checked }))}
-                            />
-                            <span>
-                                <strong>¿Asignar responsables?</strong>
-                                <span className="tiny muted" style={{ display: 'block' }}>
-                                    Asigná uno o varios participantes a cada ítem.
+                                    Ej: primero «Comprado», después «Cargado». En cualquier lista vas a poder asignar responsables a cada ítem si querés.
                                 </span>
                             </span>
                         </label>
@@ -396,7 +387,7 @@ export default function EspacioListasTab({
                             className="textarea"
                             id="el-items"
                             rows={3}
-                            placeholder={formLista.usar_responsables ? 'Carpa (Ana)\n2 Hielo (Beto, Caro)' : 'Leche\n2 Pan\nYerba'}
+                            placeholder={'Leche\n2 Pan\nCarpa (Ana)'}
                             value={formLista.items_texto}
                             onChange={(e) => setFormLista((p) => ({ ...p, items_texto: e.target.value }))}
                         />
@@ -442,9 +433,6 @@ export default function EspacioListasTab({
                                         <span className="badge badge-neutral">
                                             {listaActiva.usar_segunda_etapa ? '2 etapas' : 'Checklist directo'}
                                         </span>
-                                        {listaActiva.usar_responsables && (
-                                            <span className="badge badge-evento">Con responsables</span>
-                                        )}
                                     </div>
                                 </div>
                                 <div className="row" style={{ gap: 6 }}>
@@ -495,19 +483,22 @@ export default function EspacioListasTab({
                                 </button>
                             </form>
 
-                            {listaActiva.usar_responsables && participantes.length > 0 && (
+                            {participantesOrdenados.length > 0 && (
                                 <div className="row" style={{ gap: 6 }}>
-                                    <span className="tiny muted">Asignar al agregar:</span>
-                                    {participantes.map((p, idx) => (
-                                        <PersonaPill
-                                            key={p._id}
-                                            nombre={p.nombre}
-                                            color={p.color}
-                                            indice={idx}
-                                            activa={respRapidos.includes(String(p._id))}
-                                            onClick={() => toggleRespRapido(String(p._id))}
-                                        />
-                                    ))}
+                                    <span className="tiny muted">Responsable (opcional):</span>
+                                    {participantesOrdenados.map((p, idx) => {
+                                        const esYo = miIdStr && String(p._id) === miIdStr
+                                        return (
+                                            <PersonaPill
+                                                key={p._id}
+                                                nombre={esYo ? `${p.nombre} (vos)` : p.nombre}
+                                                color={p.color}
+                                                indice={idx}
+                                                activa={respRapidos.includes(String(p._id))}
+                                                onClick={() => toggleRespRapido(String(p._id))}
+                                            />
+                                        )
+                                    })}
                                 </div>
                             )}
 
@@ -516,9 +507,7 @@ export default function EspacioListasTab({
                                     <textarea
                                         className="textarea"
                                         rows={4}
-                                        placeholder={listaActiva.usar_responsables
-                                            ? 'Pegá uno por línea:\nCarpa (Ana)\n2 Bolsa de dormir (Beto, Caro)'
-                                            : 'Pegá uno por línea:\nLeche\n2 Pan\nYerba'}
+                                        placeholder={'Pegá uno por línea:\nLeche\n2 Pan\nCarpa (Ana)\n2 Hielo (Beto, Caro)'}
                                         value={textoLote}
                                         onChange={(e) => setTextoLote(e.target.value)}
                                     />
@@ -595,43 +584,44 @@ export default function EspacioListasTab({
                                                         )}
                                                     </div>
 
-                                                    {listaActiva.usar_responsables && (
-                                                        <div className="row mt-8" style={{ gap: 6 }}>
-                                                            {resps.map((r, idx) => (
-                                                                <PersonaPill
-                                                                    key={String(r.id_participante ?? r.id_responsable)}
-                                                                    nombre={r.nombre || 'Persona'}
-                                                                    color={r.color}
-                                                                    indice={idx}
-                                                                    activa={r.llevado}
-                                                                    onClick={() => handleCheck(listaActiva, item, {
-                                                                        participante_id: r.id_participante ?? r.id_responsable
-                                                                    })}
-                                                                    title="Tocá para marcar como llevado"
-                                                                >
-                                                                    {r.llevado ? '✓ ' : ''}{r.nombre || 'Persona'}
-                                                                </PersonaPill>
-                                                            ))}
-                                                            <select
-                                                                className="select input-sm"
-                                                                style={{ width: 'auto', maxWidth: 160 }}
-                                                                value=""
-                                                                onChange={(e) => {
-                                                                    if (e.target.value) handleAsignarResp(listaActiva, item, e.target.value)
-                                                                }}
-                                                                aria-label={`Asignar responsable a ${item.nombre}`}
+                                                    <div className="row mt-8" style={{ gap: 6 }}>
+                                                        {resps.map((r, idx) => (
+                                                            <PersonaPill
+                                                                key={String(r.id_participante ?? r.id_responsable)}
+                                                                nombre={r.nombre || 'Persona'}
+                                                                color={r.color}
+                                                                indice={idx}
+                                                                activa={r.llevado}
+                                                                onClick={() => handleCheck(listaActiva, item, {
+                                                                    participante_id: r.id_participante ?? r.id_responsable
+                                                                })}
+                                                                title="Tocá para marcar como listo"
                                                             >
-                                                                <option value="">+ Responsable</option>
-                                                                {participantes.map((p) => (
+                                                                {r.llevado ? '✓ ' : ''}{r.nombre || 'Persona'}
+                                                            </PersonaPill>
+                                                        ))}
+                                                        <select
+                                                            className="select input-sm"
+                                                            style={{ width: 'auto', maxWidth: 170 }}
+                                                            value=""
+                                                            onChange={(e) => {
+                                                                if (e.target.value) handleAsignarResp(listaActiva, item, e.target.value)
+                                                            }}
+                                                            aria-label={`Asignar responsable a ${item.nombre}`}
+                                                        >
+                                                            <option value="">+ Responsable</option>
+                                                            {participantesOrdenados.map((p) => {
+                                                                const esYo = miIdStr && String(p._id) === miIdStr
+                                                                const yaEsta = resps.some((r) => String(r.id_participante ?? r.id_responsable) === String(p._id))
+                                                                const etiqueta = `${p.nombre}${esYo ? ' (vos)' : ''}`
+                                                                return (
                                                                     <option key={p._id} value={p._id}>
-                                                                        {resps.some((r) => String(r.id_participante ?? r.id_responsable) === String(p._id))
-                                                                            ? `Quitar ${p.nombre}`
-                                                                            : p.nombre}
+                                                                        {yaEsta ? `Quitar ${etiqueta}` : etiqueta}
                                                                     </option>
-                                                                ))}
-                                                            </select>
-                                                        </div>
-                                                    )}
+                                                                )
+                                                            })}
+                                                        </select>
+                                                    </div>
                                                 </div>
 
                                                 <div className="row" style={{ gap: 6 }}>

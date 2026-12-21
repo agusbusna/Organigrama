@@ -8,7 +8,6 @@ import './ListasScreen.css'
 const FORM_INICIAL = {
     titulo: '',
     usar_segunda_etapa: true,
-    usar_responsables: false,
     descripcion: '',
     items: ''
 }
@@ -86,7 +85,6 @@ export default function ListasScreen() {
         const data = await crearLista({
             titulo: form.titulo,
             usar_segunda_etapa: form.usar_segunda_etapa,
-            usar_responsables: form.usar_responsables,
             descripcion: form.descripcion,
             items
         })
@@ -125,7 +123,6 @@ export default function ListasScreen() {
         { valor: 'general', etiqueta: 'Generales' },
         { valor: 'evento', etiqueta: 'Eventos' }
     ]
-    const esEventoForm = form.usar_responsables
 
     return (
         <div className="app">
@@ -161,8 +158,7 @@ export default function ListasScreen() {
                         <h2 className="card-title">Crear lista</h2>
 
                         <div className="field">
-                            <span className="field-label">¿Cómo querés usar esta lista?</span>
-                            <div className="tipo-opciones-simples">
+                            <div className="tipo-opciones-simples" style={{ gridTemplateColumns: '1fr' }}>
                                 <label className="tipo-opcion-check">
                                     <input
                                         type="checkbox"
@@ -172,20 +168,7 @@ export default function ListasScreen() {
                                     <span>
                                         <strong>¿Confirmar carga en una segunda etapa?</strong>
                                         <span className="tiny muted" style={{ display: 'block' }}>
-                                            Primero marcás «Comprado» / «Listo» y después «Cargado».
-                                        </span>
-                                    </span>
-                                </label>
-                                <label className="tipo-opcion-check">
-                                    <input
-                                        type="checkbox"
-                                        checked={form.usar_responsables}
-                                        onChange={(e) => setForm({ ...form, usar_responsables: e.target.checked })}
-                                    />
-                                    <span>
-                                        <strong>¿Asignar responsables?</strong>
-                                        <span className="tiny muted" style={{ display: 'block' }}>
-                                            Cada ítem puede tener uno o varios responsables.
+                                            Primero marcás «Comprado» / «Listo» y después «Cargado». En cualquier lista podés asignar responsables a cada ítem si querés.
                                         </span>
                                     </span>
                                 </label>
@@ -222,23 +205,18 @@ export default function ListasScreen() {
                         <div className="field">
                             <div className="field-label-row">
                                 <label htmlFor="items">
-                                    Ítems iniciales <span className="label-hint">(uno por línea)</span>
+                                    Ítems iniciales <span className="label-hint">(uno por línea, opcional)</span>
                                 </label>
-                                {esEventoForm && (
-                                    <InfoTooltip etiqueta="Ejemplos de ítems con responsables">
-                                        Podés asignar responsables entre paréntesis: «Licuadora (Agus)» o «Sábanas (Agus, Sofi)».
-                                        Si un responsable no existe, se le asigna directamente al usuario que crea el item.
-                                    </InfoTooltip>
-                                )}
+                                <InfoTooltip etiqueta="Ejemplos de ítems con responsables">
+                                    Opcionalmente podés asignar responsables entre paréntesis: «Carpa (Agus)» o «Sábanas (Agus, Sofi)».
+                                </InfoTooltip>
                             </div>
                             <textarea
                                 className="textarea"
                                 id="items"
                                 name="items"
                                 rows={5}
-                                placeholder={esEventoForm
-                                    ? 'item (usuario)'
-                                    : 'Leche\nPan\nCarbón'}
+                                placeholder={'Leche\nPan\nCarbón (Agus)'}
                                 value={form.items}
                                 onChange={handleChange}
                             />

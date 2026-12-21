@@ -20,13 +20,29 @@ function serializarResponsable(responsable) {
 class ResponsableEventoController {
     /* GET /api/responsables */
     async getAll(request, response) {
+        let miResponsable = null;
+
+        /* Garantiza que el usuario actual siempre aparezca como opcion elegible */
+        const nombreActual = request.user?.name;
+        if (validarStringRequerido(nombreActual)) {
+            const { responsable } = await obtenerOCrearResponsable(nombreActual.trim());
+            miResponsable = responsable;
+        }
+
         const responsables = await obtenerResponsables();
+        const serializados = responsables.map((r) => ({
+            ...serializarResponsable(r),
+            es_usuario_actual: Boolean(miResponsable && String(r._id) === String(miResponsable._id))
+        }));
+
+        /* Pone primero al usuario actual para seleccion rapida */
+        serializados.sort((a, b) => Number(b.es_usuario_actual) - Number(a.es_usuario_actual));
 
         return response.status(200).json({
             ok: true,
             message: "Responsables obtenidos correctamente",
             data: {
-                responsables: responsables.map(serializarResponsable)
+                responsables: serializados
             }
         });
     }

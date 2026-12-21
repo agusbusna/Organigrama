@@ -103,12 +103,12 @@ function armarRelacionesParticipantes(participantes, previas = []) {
     });
 }
 
-function sincronizarEstadoItem(item, { usar_segunda_etapa, usar_responsables }) {
+function sincronizarEstadoItem(item, { usar_segunda_etapa }) {
     if (!usar_segunda_etapa) {
         item.etapa_1 = true;
     }
 
-    if (usar_responsables && (item.responsables || []).length > 0) {
+    if ((item.responsables || []).length > 0) {
         const todosListos = item.responsables.every((r) => r.llevado);
         item.etapa_2 = todosListos;
         if (todosListos) {
@@ -227,16 +227,13 @@ class ListaEspacioController {
         }
 
         const segundaEtapa = Boolean(usar_segunda_etapa);
-        const conResponsables = Boolean(usar_responsables);
         const tipo = derivarTipoDesdeOpciones({
             usar_segunda_etapa: segundaEtapa,
-            usar_responsables: conResponsables
+            usar_responsables: false
         });
         const etapas = etapasPorDefecto(tipo);
 
-        const participantesEspacio = conResponsables
-            ? await obtenerParticipantesPorEspacio(espacio._id)
-            : [];
+        const participantesEspacio = await obtenerParticipantesPorEspacio(espacio._id);
 
         const entradas = typeof items_texto === "string" && items_texto.trim()
             ? parsearLineasRapidas(items_texto)
@@ -245,9 +242,7 @@ class ListaEspacioController {
         const itemsDocs = entradas
             .filter((e) => e && validarStringRequerido(e.nombre))
             .map((e) => {
-                const respDocs = conResponsables
-                    ? resolverParticipantesDesdeEntradas(e.responsables || [], participantesEspacio)
-                    : [];
+                const respDocs = resolverParticipantesDesdeEntradas(e.responsables || [], participantesEspacio);
 
                 return {
                     nombre: e.nombre.trim(),
@@ -269,7 +264,7 @@ class ListaEspacioController {
             descripcion: typeof descripcion === "string" ? descripcion.trim() : "",
             fk_id_espacio: espacio._id,
             usar_segunda_etapa: segundaEtapa,
-            usar_responsables: conResponsables,
+            usar_responsables: Boolean(usar_responsables),
             tipo,
             ...etapas,
             items: itemsDocs,
@@ -348,9 +343,7 @@ class ListaEspacioController {
         );
         const lista = await obtenerListaDelEspacio(espacio._id, request.params.lista_id);
         const opciones = resolverOpcionesLista(lista);
-        const participantesEspacio = opciones.usar_responsables
-            ? await obtenerParticipantesPorEspacio(espacio._id)
-            : [];
+        const participantesEspacio = await obtenerParticipantesPorEspacio(espacio._id);
 
         const { nombre, cantidad, cantidad_texto = "", notas = "", responsables = [], texto_lote } = request.body || {};
 
@@ -370,12 +363,10 @@ class ListaEspacioController {
         for (const entrada of entradas) {
             if (!validarStringRequerido(entrada.nombre)) continue;
 
-            const respIds = opciones.usar_responsables
-                ? resolverParticipantesDesdeEntradas(
-                    entrada.responsables?.length ? entrada.responsables : responsables,
-                    participantesEspacio
-                )
-                : [];
+            const respIds = resolverParticipantesDesdeEntradas(
+                entrada.responsables?.length ? entrada.responsables : responsables,
+                participantesEspacio
+            );
 
             lista.items.push({
                 nombre: entrada.nombre.trim(),
@@ -437,7 +428,7 @@ class ListaEspacioController {
             item.notas = typeof notas === "string" ? notas.trim() : "";
         }
 
-        if (responsables !== undefined && opciones.usar_responsables) {
+        if (responsables !== undefined) {
             const participantesEspacio = await obtenerParticipantesPorEspacio(espacio._id);
             const docs = resolverParticipantesDesdeEntradas(responsables, participantesEspacio);
             item.responsables = armarRelacionesParticipantes(docs, item.responsables || []);
@@ -495,8 +486,8 @@ class ListaEspacioController {
         const { etapa, valor, participante_id } = request.body || {};
         const ahora = new Date();
 
-        /* Tildado por responsable si tiene responsables asignados */
-        if (opciones.usar_responsables && participante_id) {
+        /* Tildado por responsable en cualquier lista si el item tiene responsables */
+        if (participante_id) {
             const rel = (item.responsables || []).find(
                 (r) => String(r.fk_id_participante ?? r.fk_id_responsable) === String(participante_id)
             );

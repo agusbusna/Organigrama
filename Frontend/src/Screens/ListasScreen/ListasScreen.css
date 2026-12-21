@@ -1,14 +1,256 @@
 /* Pantalla "Mis listas" */
 
 .listas-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
     align-items: stretch;
 }
 
 .listas-grid .lista-card {
     height: 100%;
+    gap: 14px;
 }
 
 /* Las listas que otro usuario compartio se distinguen con un borde superior */
-.lista-card.compartida {
+.listas-grid .lista-card.compartida {
     border-top: 3px solid #f59e0b;
+}
+
+/* ---------- Formulario "Crear lista" ---------- */
+
+.lista-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.lista-form .card-title {
+    margin-bottom: 0;
+}
+
+.lista-form .field {
+    gap: 6px;
+}
+
+.lista-form .field-label-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-height: 24px;
+}
+
+.lista-form .field-label {
+    font-size: .82rem;
+    font-weight: 600;
+    color: #475569;
+}
+
+.lista-form .label-hint {
+    font-weight: 400;
+    color: var(--muted);
+}
+
+.lista-form .tipo-selector {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.lista-form .tipo-opcion {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: #fff;
+    color: #475569;
+    font: inherit;
+    font-size: .9rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+
+.lista-form .tipo-opcion:hover {
+    border-color: #94a3b8;
+    background: #f8fafc;
+    color: var(--text);
+}
+
+.lista-form .tipo-opcion:focus-visible {
+    outline: 2px solid #c7d2fe;
+    outline-offset: 1px;
+    border-color: var(--primary);
+}
+
+.lista-form .tipo-opcion.activo {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: #fff;
+    box-shadow: 0 8px 18px -12px rgba(79, 70, 229, .9);
+}
+
+.lista-form .tipo-opcion.activo:hover {
+    border-color: var(--primary-dark);
+    background: var(--primary-dark);
+    color: #fff;
+}
+
+.lista-form .tipo-opcion.activo:focus-visible {
+    outline-offset: 2px;
+}
+
+.lista-form .lista-form-fila {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: start;
+}
+
+.lista-form .input {
+    height: 42px;
+}
+
+.lista-form .textarea {
+    min-height: 132px;
+    resize: vertical;
+}
+
+.lista-form .lista-form-acciones {
+    justify-content: flex-end;
+    margin-top: 2px;
+}
+
+/* ---------- Tarjetas de lista ---------- */
+
+.lista-card-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.lista-card-kicker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 2px;
+}
+
+.lista-tipo {
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: var(--primary);
+}
+
+.lista-tipo-general {
+    color: #0369a1;
+}
+
+.lista-tipo-evento {
+    color: #5b21b6;
+}
+
+.listas-grid .lista-card-titulo {
+    margin: 0;
+    font-size: 1.22rem;
+    font-weight: 800;
+    letter-spacing: -.015em;
+    line-height: 1.25;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+.lista-card-descripcion {
+    margin: 2px 0 0;
+    font-size: .9rem;
+    color: #475569;
+    overflow-wrap: anywhere;
+}
+
+.lista-card-meta {
+    margin: 2px 0 0;
+    font-size: .8rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+
+.lista-card-meta .strong {
+    color: #475569;
+}
+
+.listas-grid .lista-card .progress-group {
+    gap: 4px;
+}
+
+.listas-grid .lista-card .progress-label {
+    font-size: .78rem;
+}
+
+.lista-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.lista-card-pendiente {
+    font-size: .82rem;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.lista-card-acciones {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-left: auto;
+}
+
+.lista-card .lista-eliminar {
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted);
+    font-weight: 500;
+    padding: 6px 8px;
+}
+
+.lista-card .lista-eliminar:hover:not(:disabled) {
+    background: var(--danger-soft);
+    color: var(--danger);
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 720px) {
+    .listas-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .lista-form .tipo-selector,
+    .lista-form .lista-form-fila {
+        grid-template-columns: 1fr;
+    }
+
+    .lista-form .lista-form-acciones {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .lista-form .lista-form-acciones .btn {
+        width: 100%;
+    }
 }

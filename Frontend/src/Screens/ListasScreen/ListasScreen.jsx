@@ -12,6 +12,12 @@ const FORM_INICIAL = {
     items: ''
 }
 
+const TIPOS_LISTA = [
+    { valor: 'compra', etiqueta: 'Comprar y cargar' },
+    { valor: 'general', etiqueta: 'Preparar y cargar' },
+    { valor: 'evento', etiqueta: 'Evento' }
+]
+
 export default function ListasScreen() {
     const navigate = useNavigate()
     const [listas, setListas] = useState([])
@@ -121,6 +127,9 @@ export default function ListasScreen() {
         { valor: 'evento', etiqueta: 'Eventos' }
     ]
     const esEventoForm = form.tipo === 'evento'
+    const ayudaTipo = esEventoForm
+        ? 'Nace como checklist (no tiene vista Comprar/Preparar). Cada ítem puede tener uno o varios responsables, con pestañas por persona y tildado por persona.'
+        : 'Una lista con dos vistas: al marcar un ítem como comprado o listo aparece pendiente en «Cargar». También podés agregar ítems directo a «Cargar».'
 
     return (
         <div className="app">
@@ -140,19 +149,46 @@ export default function ListasScreen() {
                             </InfoTooltip>
                         </div>
                     </div>
-                    <button
-                        type="button"
-                        className="btn btn-primary btn-lg"
-                        onClick={() => setMostrarForm((valor) => !valor)}
-                    >
-                        {mostrarForm ? 'Cancelar' : '+ Nueva lista'}
-                    </button>
+                    {!mostrarForm && (
+                        <button
+                            type="button"
+                            className="btn btn-primary btn-lg"
+                            onClick={() => setMostrarForm(true)}
+                        >
+                            + Nueva lista
+                        </button>
+                    )}
                 </div>
 
                 {mostrarForm && (
-                    <form className="card mb-12" onSubmit={handleCrear}>
+                    <form className="card mb-12 lista-form" onSubmit={handleCrear}>
                         <h2 className="card-title">Crear lista</h2>
-                        <div className="form-grid">
+
+                        <div className="field">
+                            <div className="field-label-row">
+                                <span className="field-label" id="tipo-lista-label">Tipo de lista</span>
+                                <InfoTooltip etiqueta="Sobre el tipo de lista">{ayudaTipo}</InfoTooltip>
+                            </div>
+                            <div className="tipo-selector" role="group" aria-labelledby="tipo-lista-label">
+                                {TIPOS_LISTA.map((tipo) => {
+                                    const activo = form.tipo === tipo.valor
+
+                                    return (
+                                        <button
+                                            key={tipo.valor}
+                                            type="button"
+                                            className={`tipo-opcion${activo ? ' activo' : ''}`}
+                                            aria-pressed={activo}
+                                            onClick={() => setForm({ ...form, tipo: tipo.valor })}
+                                        >
+                                            {tipo.etiqueta}
+                                        </button>
+                                    )
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="lista-form-fila">
                             <div className="field">
                                 <label htmlFor="titulo">Título</label>
                                 <input
@@ -165,20 +201,9 @@ export default function ListasScreen() {
                                 />
                             </div>
                             <div className="field">
-                                <label htmlFor="tipo">Tipo de lista</label>
-                                <select className="select" id="tipo" name="tipo" value={form.tipo} onChange={handleChange}>
-                                    <option value="compra">Lista normal · Compra (Comprar → Cargar)</option>
-                                    <option value="general">Lista normal · General (Preparar → Cargar)</option>
-                                    <option value="evento">Lista de evento con responsables (checklist directo)</option>
-                                </select>
-                                <p className="small muted" style={{ margin: '6px 0 0' }}>
-                                    {esEventoForm
-                                        ? 'Nace como checklist (no tiene vista Comprar/Preparar). Cada ítem puede tener uno o varios responsables, con pestañas por persona y tildado por persona.'
-                                        : 'Una lista con dos vistas: al marcar un ítem como comprado o listo aparece pendiente en «Cargar». También podés agregar ítems directo a «Cargar».'}
-                                </p>
-                            </div>
-                            <div className="field field-full">
-                                <label htmlFor="descripcion">Descripción (opcional)</label>
+                                <label htmlFor="descripcion">
+                                    Descripción <span className="label-hint">(opcional)</span>
+                                </label>
                                 <input
                                     className="input"
                                     id="descripcion"
@@ -188,38 +213,41 @@ export default function ListasScreen() {
                                     onChange={handleChange}
                                 />
                             </div>
-                            <div className="field field-full">
-                                <label htmlFor="items">
-                                    {esEventoForm
-                                        ? 'Ítems iniciales (opcional, uno por línea; podés asignar responsables entre paréntesis)'
-                                        : 'Ítems iniciales (opcional, uno por línea)'}
-                                </label>
-                                <textarea
-                                    className="textarea"
-                                    id="items"
-                                    name="items"
-                                    placeholder={esEventoForm
-                                        ? 'Licuadora (Agus)\nMini pimer (Sofi)\nSábanas (Agus, Sofi)\nCarbón'
-                                        : 'Leche\nPan\nCarbón'}
-                                    value={form.items}
-                                    onChange={handleChange}
-                                />
-                                {esEventoForm && (
-                                    <p className="small muted" style={{ margin: '6px 0 0' }}>
-                                        Ejemplos: «Licuadora (Agus)» o «Sábanas (Agus, Sofi)». Si un responsable no existe, se crea automáticamente.
-                                    </p>
-                                )}
-                            </div>
                         </div>
 
-                        {errorForm && <div className="alert alert-error mt-8">{errorForm}</div>}
+                        <div className="field">
+                            <div className="field-label-row">
+                                <label htmlFor="items">
+                                    Ítems iniciales <span className="label-hint">(opcional, uno por línea)</span>
+                                </label>
+                                {esEventoForm && (
+                                    <InfoTooltip etiqueta="Ejemplos de ítems con responsables">
+                                        Podés asignar responsables entre paréntesis: «Licuadora (Agus)» o «Sábanas (Agus, Sofi)».
+                                        Si un responsable no existe, se crea automáticamente.
+                                    </InfoTooltip>
+                                )}
+                            </div>
+                            <textarea
+                                className="textarea"
+                                id="items"
+                                name="items"
+                                rows={5}
+                                placeholder={esEventoForm
+                                    ? 'Licuadora (Agus)\nMini pimer (Sofi)\nSábanas (Agus, Sofi)\nCarbón'
+                                    : 'Leche\nPan\nCarbón'}
+                                value={form.items}
+                                onChange={handleChange}
+                            />
+                        </div>
 
-                        <div className="form-actions">
-                            <button type="submit" className="btn btn-primary" disabled={guardando}>
-                                {guardando ? 'Creando...' : 'Crear lista'}
-                            </button>
+                        {errorForm && <div className="alert alert-error">{errorForm}</div>}
+
+                        <div className="form-actions lista-form-acciones">
                             <button type="button" className="btn btn-secondary" onClick={() => setMostrarForm(false)}>
                                 Cancelar
+                            </button>
+                            <button type="submit" className="btn btn-primary" disabled={guardando}>
+                                {guardando ? 'Creando...' : 'Crear lista'}
                             </button>
                         </div>
                     </form>
@@ -265,36 +293,38 @@ export default function ListasScreen() {
                             const creador = typeof lista.fk_id_creador === 'object' && lista.fk_id_creador !== null
                                 ? lista.fk_id_creador
                                 : null
+                            const etiquetaTipo = lista.tipo === 'compra'
+                                ? 'Compra'
+                                : esEvento
+                                    ? 'Evento con responsables'
+                                    : 'General'
 
                             return (
                                 <article key={lista._id} className={`card lista-card ${esPropia ? '' : 'compartida'}`}>
-                                    <div className="lista-card-header">
-                                        <div>
-                                            <div className="row" style={{ gap: 6, marginBottom: 4 }}>
-                                                <span className={`badge ${lista.tipo === 'compra' ? 'badge-primary' : esEvento ? 'badge-evento' : 'badge-info'}`}>
-                                                    {lista.tipo === 'compra' ? 'Compra' : esEvento ? 'Evento con responsables' : 'General'}
-                                                </span>
-                                                {!esPropia && (
-                                                    <span className="badge badge-warning">
-                                                        Compartida conmigo · {lista.rol === 'editar' ? 'puede editar' : 'solo agregar'}
-                                                    </span>
-                                                )}
-                                                {esPropia && compartidos.length > 0 && (
-                                                    <span className="badge badge-info">Compartida con {compartidos.length}</span>
-                                                )}
-                                                {resumen.completada && <span className="badge badge-success">Completada</span>}
-                                                {lista.fk_id_plantilla_origen && <span className="badge badge-neutral">Desde plantilla</span>}
-                                            </div>
-                                            <h3>{lista.titulo}</h3>
-                                            {lista.descripcion && <p className="muted small mb-0">{lista.descripcion}</p>}
-                                            {!esPropia && (
-                                                <p className="muted small mb-0">
-                                                    Creada por <span className="strong">{creador?.nombre || 'otro usuario'}</span>
-                                                    {creador?.email ? ` (${creador.email})` : ''}
-                                                </p>
-                                            )}
+                                    <div className="lista-card-heading">
+                                        <div className="lista-card-kicker">
+                                            <span className={`lista-tipo lista-tipo-${lista.tipo}`}>{etiquetaTipo}</span>
+                                            {resumen.completada && <span className="badge badge-success">Completada</span>}
                                         </div>
-                                        <span className="badge badge-neutral">{resumen.total_items} ítem(s)</span>
+                                        <h3 className="lista-card-titulo">{lista.titulo}</h3>
+                                        {lista.descripcion && (
+                                            <p className="lista-card-descripcion">{lista.descripcion}</p>
+                                        )}
+                                        <p className="lista-card-meta">
+                                            {esPropia
+                                                ? 'Tu lista'
+                                                : `Compartida conmigo · ${lista.rol === 'editar' ? 'puede editar' : 'solo agregar'}`}
+                                            {' · '}{resumen.total_items} ítem(s)
+                                            {esPropia && compartidos.length > 0 && ` · compartida con ${compartidos.length}`}
+                                            {!esPropia && (
+                                                <>
+                                                    {' · creada por '}
+                                                    <span className="strong">{creador?.nombre || 'otro usuario'}</span>
+                                                    {creador?.email ? ` (${creador.email})` : ''}
+                                                </>
+                                            )}
+                                            {lista.fk_id_plantilla_origen ? ' · desde plantilla' : ''}
+                                        </p>
                                     </div>
 
                                     <div className="stack-sm">
@@ -342,13 +372,13 @@ export default function ListasScreen() {
                                         )}
                                     </div>
 
-                                    <div className="row row-between">
-                                        <span className="small muted">
+                                    <div className="lista-card-footer">
+                                        <span className="lista-card-pendiente">
                                             {esEvento
                                                 ? (sinAsignar > 0 ? `Sin asignar: ${sinAsignar}` : 'Todos los ítems tienen responsables')
                                                 : `Para cargar: ${resumen.para_cargar}`}
                                         </span>
-                                        <div className="row">
+                                        <div className="lista-card-acciones">
                                             <button
                                                 type="button"
                                                 className="btn btn-primary btn-sm"
@@ -359,7 +389,7 @@ export default function ListasScreen() {
                                             {esPropia && (
                                                 <button
                                                     type="button"
-                                                    className="btn btn-danger btn-sm"
+                                                    className="btn btn-ghost btn-sm lista-eliminar"
                                                     onClick={(event) => handleEliminar(event, lista)}
                                                 >
                                                     Eliminar

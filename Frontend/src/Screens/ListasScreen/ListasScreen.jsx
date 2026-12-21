@@ -141,9 +141,9 @@ export default function ListasScreen() {
                         <div className="title-with-info">
                             <h1 className="page-title">Mis listas</h1>
                             <InfoTooltip etiqueta="Cómo funcionan las listas">
-                                Armá listas de compras o generales (camping, viaje, mudanza...) con dos vistas: «Comprar» (o «Preparar»)
-                                y «Cargar». Al marcar un ítem como comprado o listo aparece pendiente en «Cargar»; también podés agregar
-                                directo a «Cargar» lo que ya tenés en casa. Además podés crear listas de evento con responsables:
+                                Armá listas de compras o generales con dos vistas: «Compra»
+                                o «Checklist». Al marcar un ítem como comprado o listo pasa a la «Checklist»; también podés agregar
+                                directo a «Checklist» lo que ya tenés en casa. Además podés crear listas de evento con responsables:
                                 un checklist directo donde cada persona marca lo que lleva. Acá aparecen también las listas que otros
                                 usuarios compartieron con vos.
                             </InfoTooltip>
@@ -218,12 +218,12 @@ export default function ListasScreen() {
                         <div className="field">
                             <div className="field-label-row">
                                 <label htmlFor="items">
-                                    Ítems iniciales <span className="label-hint">(opcional, uno por línea)</span>
+                                    Ítems iniciales <span className="label-hint">(uno por línea)</span>
                                 </label>
                                 {esEventoForm && (
                                     <InfoTooltip etiqueta="Ejemplos de ítems con responsables">
                                         Podés asignar responsables entre paréntesis: «Licuadora (Agus)» o «Sábanas (Agus, Sofi)».
-                                        Si un responsable no existe, se crea automáticamente.
+                                        Si un responsable no existe, se le asigna directamente al usuario que crea el item.
                                     </InfoTooltip>
                                 )}
                             </div>
@@ -233,7 +233,7 @@ export default function ListasScreen() {
                                 name="items"
                                 rows={5}
                                 placeholder={esEventoForm
-                                    ? 'Licuadora (Agus)\nMini pimer (Sofi)\nSábanas (Agus, Sofi)\nCarbón'
+                                    ? 'item (usuario)'
                                     : 'Leche\nPan\nCarbón'}
                                 value={form.items}
                                 onChange={handleChange}

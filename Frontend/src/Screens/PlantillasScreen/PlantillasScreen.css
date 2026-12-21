@@ -1,0 +1,14 @@
+/* Pantalla de plantillas publicas */
+
+.plantillas-grid {
+    align-items: stretch;
+}
+
+.plantillas-grid .lista-card {
+    height: 100%;
+}
+
+.plantillas-busqueda-form .plantillas-busqueda-input {
+    flex: 1 1 240px;
+    width: auto;
+}

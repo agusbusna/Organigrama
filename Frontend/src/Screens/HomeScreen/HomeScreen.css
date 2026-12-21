@@ -1,0 +1,9 @@
+/* Panel de inicio: tarjetas de modulos */
+
+.home-module-card {
+    height: 100%;
+}
+
+.home-module-card > div:first-child {
+    flex: 1;
+}

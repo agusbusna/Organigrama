@@ -1,0 +1,58 @@
+const URL_BACKEND = 'http://localhost:8080'
+
+/* Arma un query string ignorando valores vacios */
+export function construirQueryString(parametros = {}) {
+    const query = new URLSearchParams()
+
+    Object.entries(parametros).forEach(([clave, valor]) => {
+        if (valor !== undefined && valor !== null && valor !== '') {
+            query.append(clave, valor)
+        }
+    })
+
+    const texto = query.toString()
+    return texto ? `?${texto}` : ''
+}
+
+/* Fetch centralizado: agrega el token de sesion y devuelve siempre un JSON con { ok, message, data } */
+export async function apiRequest(path, { method = 'GET', body } = {}) {
+    const access_token = localStorage.getItem('access_token')
+    const headers = {}
+
+    if (body !== undefined) {
+        headers['Content-Type'] = 'application/json'
+    }
+
+    if (access_token) {
+        headers.Authorization = `Bearer ${access_token}`
+    }
+
+    try {
+        const response = await fetch(URL_BACKEND + path, {
+            method,
+            headers,
+            body: body !== undefined ? JSON.stringify(body) : undefined
+        })
+
+        let data = null
+        try {
+            data = await response.json()
+        } catch {
+            data = null
+        }
+
+        if (!data) {
+            return {
+                ok: false,
+                message: 'El servidor devolvió una respuesta inválida'
+            }
+        }
+
+        return data
+    } catch {
+        return {
+            ok: false,
+            message: 'No se pudo conectar con el servidor'
+        }
+    }
+}

@@ -1,0 +1,24 @@
+/* Pantalla de detalle de una plantilla */
+
+.item-edit-row {
+    display: grid;
+    grid-template-columns: minmax(140px, 1.4fr) 90px minmax(120px, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+}
+
+.items-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+@media (max-width: 720px) {
+    .item-edit-row {
+        grid-template-columns: 1fr 100px;
+    }
+
+    .item-edit-row .input-notas {
+        grid-column: 1 / -1;
+    }
+}

@@ -1,0 +1,51 @@
+/* Pantalla de registro de cuenta */
+
+.auth-page {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+}
+
+.auth-card {
+    width: 100%;
+    max-width: 430px;
+    padding: 30px;
+}
+
+.auth-card h1 {
+    margin: 0 0 6px;
+    font-size: 1.55rem;
+    letter-spacing: -.02em;
+}
+
+.auth-card .auth-subtitle {
+    margin: 0 0 20px;
+    color: var(--muted);
+    font-size: .9rem;
+}
+
+.auth-card form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.auth-card form > div {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.auth-card label {
+    font-size: .84rem;
+    font-weight: 600;
+    color: #475569;
+}
+
+.auth-card .auth-footer {
+    margin-top: 16px;
+    font-size: .88rem;
+    color: var(--muted);
+    text-align: center;
+}

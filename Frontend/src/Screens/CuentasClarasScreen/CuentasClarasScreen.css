@@ -1,0 +1,9 @@
+/* Pantalla con el listado de grupos de Cuentas Claras */
+
+.cuentas-claras-grid {
+    align-items: stretch;
+}
+
+.cuentas-claras-grid .lista-card {
+    height: 100%;
+}

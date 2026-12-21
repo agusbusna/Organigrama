@@ -1,0 +1,14 @@
+/* Pantalla "Mis listas" */
+
+.listas-grid {
+    align-items: stretch;
+}
+
+.listas-grid .lista-card {
+    height: 100%;
+}
+
+/* Las listas que otro usuario compartio se distinguen con un borde superior */
+.lista-card.compartida {
+    border-top: 3px solid #f59e0b;
+}

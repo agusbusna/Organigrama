@@ -1,0 +1,43 @@
+/* Pantalla de detalle de una lista (normal y de evento con responsables) */
+
+.check-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* Barra compacta para ver y cambiar el color de cada responsable de la lista */
+.resp-color-strip {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+.resp-color-strip-items {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.resp-color-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.tab-responsable .persona-dot {
+    margin-right: 1px;
+}
+
+@media (max-width: 720px) {
+    .resp-color-strip {
+        padding: 8px 10px;
+    }
+}

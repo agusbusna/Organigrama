@@ -1,0 +1,273 @@
+/* Pantalla de detalle de un grupo de Cuentas Claras */
+
+/* ---------- Seleccion de participantes ---------- */
+
+.checkbox-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.checkbox-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    font-size: .86rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+}
+
+.checkbox-pill:has(input:checked) {
+    background: var(--primary-soft);
+    border-color: #a5b4fc;
+    color: var(--primary-dark);
+}
+
+.checkbox-pill input {
+    accent-color: var(--primary);
+    margin: 0;
+}
+
+/* Participantes con el color de cada persona */
+.checkbox-pill.checkbox-pill-persona {
+    --pill-color: #475569;
+    --pill-bg: rgba(71, 85, 105, .12);
+    --pill-border: rgba(71, 85, 105, .38);
+    color: var(--pill-color);
+    border-color: var(--pill-border);
+    background: #fff;
+}
+
+.checkbox-pill.checkbox-pill-persona:has(input:checked) {
+    background: var(--pill-bg);
+    border-color: var(--pill-color);
+    color: var(--pill-color);
+}
+
+.checkbox-pill.checkbox-pill-persona input {
+    accent-color: var(--pill-color);
+}
+
+/* ---------- Gastos ---------- */
+
+.gasto-card {
+    display: flex;
+    gap: 14px;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #fff;
+    flex-wrap: wrap;
+}
+
+.gasto-card.editing {
+    border-color: #a5b4fc;
+    background: #fafaff;
+}
+
+.gasto-info {
+    flex: 1 1 260px;
+    min-width: 0;
+}
+
+.gasto-descripcion {
+    font-weight: 700;
+    margin: 0 0 4px;
+}
+
+.gasto-participantes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-top: 4px;
+}
+
+.gasto-participante {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+/* ---------- Balances y transferencias ---------- */
+
+.balance-card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.balance-card.acreedor { border-top: 4px solid var(--success); }
+.balance-card.deudor { border-top: 4px solid var(--danger); }
+.balance-card.a-mano { border-top: 4px solid #94a3b8; }
+
+.balance-card .balance-monto {
+    font-size: 1.3rem;
+    font-weight: 800;
+    letter-spacing: -.02em;
+}
+
+.balance-card.acreedor .balance-monto { color: var(--success); }
+.balance-card.deudor .balance-monto { color: var(--danger); }
+
+.balance-line {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: .86rem;
+}
+
+.transfer-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 11px 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #f8fafc;
+    flex-wrap: wrap;
+}
+
+/* ---------- Graficos ---------- */
+
+.donut-wrap {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.donut {
+    width: 170px;
+    height: 170px;
+    border-radius: 50%;
+    position: relative;
+    flex-shrink: 0;
+}
+
+.donut::after {
+    content: "";
+    position: absolute;
+    inset: 26px;
+    background: #fff;
+    border-radius: 50%;
+}
+
+.donut-center {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    z-index: 1;
+    text-align: center;
+    font-size: .72rem;
+    font-weight: 700;
+    color: var(--muted);
+    line-height: 1.25;
+    padding: 0 34px;
+}
+
+.donut-center strong {
+    display: block;
+    font-size: .95rem;
+    color: var(--text);
+}
+
+.legend {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+    min-width: 190px;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: .88rem;
+}
+
+.legend-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 4px;
+    flex-shrink: 0;
+}
+
+.legend-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.legend-value {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.chart-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.chart-row {
+    display: grid;
+    grid-template-columns: minmax(90px, 160px) 1fr auto;
+    gap: 10px;
+    align-items: center;
+}
+
+.chart-label {
+    font-size: .86rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chart-track {
+    background: #e2e8f0;
+    border-radius: 999px;
+    height: 12px;
+    overflow: hidden;
+}
+
+.chart-fill {
+    height: 100%;
+    border-radius: 999px;
+    min-width: 4px;
+    transition: width .3s ease;
+}
+
+.chart-value {
+    font-size: .84rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+    .chart-row {
+        grid-template-columns: 1fr auto;
+    }
+
+    .chart-track {
+        grid-column: 1 / -1;
+        order: 3;
+    }
+}

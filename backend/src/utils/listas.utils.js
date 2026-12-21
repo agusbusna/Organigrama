@@ -2,7 +2,7 @@ import ServerError from "./serverError.utils.js";
 import { validarStringRequerido } from "./validations.utils.js";
 
 export const TIPOS_LISTA = ["compra", "general", "evento"];
-export const TIPOS_PLANTILLA = ["compra", "general"];
+export const TIPOS_PLANTILLA = ["compra", "general", "evento"];
 export const PERMISOS_LISTA = ["editar", "agregar"];
 
 export function validarTipoLista(tipo) {
@@ -11,10 +11,9 @@ export function validarTipoLista(tipo) {
     }
 }
 
-/* Las plantillas y sugerencias siguen funcionando solo con listas normales */
 export function validarTipoPlantilla(tipo) {
     if (!TIPOS_PLANTILLA.includes(tipo)) {
-        throw new ServerError("El tipo de plantilla debe ser 'compra' o 'general'", 400);
+        throw new ServerError("El tipo de plantilla debe ser 'compra', 'general' o 'evento'", 400);
     }
 }
 
@@ -24,20 +23,75 @@ export function validarPermisoLista(permiso) {
     }
 }
 
-/* Acciones sobre una lista:
-   - ver: consultar la lista.
-   - agregar: sumar items nuevos.
-   - editar: modificar datos de la lista, editar/eliminar items, marcar checks y reiniciar.
-   - administrar: compartir, quitar accesos, eliminar la lista o publicarla como plantilla.
-   Permisos:
-   - creador: todas las acciones.
-   - editar: ver, agregar y editar (no administrar).
-   - agregar: solo ver y agregar items nuevos. */
+/* Resuelve las dos opciones simples respetando listas legacy */
+export function resolverOpcionesLista(lista) {
+    const esLegacyEvento = lista?.tipo === "evento";
+    const usar_segunda_etapa = typeof lista?.usar_segunda_etapa === "boolean"
+        ? lista.usar_segunda_etapa
+        : !esLegacyEvento;
+    const usar_responsables = typeof lista?.usar_responsables === "boolean"
+        ? lista.usar_responsables
+        : esLegacyEvento;
+
+    return { usar_segunda_etapa, usar_responsables };
+}
+
+/* Mapea las dos opciones simples al campo `tipo` legacy para mantener compatibilidad */
+export function derivarTipoDesdeOpciones({ usar_segunda_etapa = true, usar_responsables = false }) {
+    if (usar_responsables && !usar_segunda_etapa) return "evento";
+    if (usar_segunda_etapa) return "compra";
+    return "general";
+}
+
+/* Parsea un texto multilinea en items rapidos (uno por linea).
+   Soporta cantidad opcional inicial ("2x Pan", "3 Leche") y responsables entre parentesis
+   ("Carpa (Ana, Beto)"). */
+export function parsearLineasRapidas(texto) {
+    if (typeof texto !== "string") return [];
+
+    return texto
+        .split(/\r?\n/)
+        .map((linea) => linea.trim())
+        .filter(Boolean)
+        .map((linea) => {
+            let resto = linea;
+            let responsables = [];
+
+            const matchResp = resto.match(/^(.*?)\s*\(([^()]*)\)\s*$/);
+            if (matchResp && matchResp[1].trim()) {
+                resto = matchResp[1].trim();
+                responsables = matchResp[2]
+                    .split(/[,;]/)
+                    .map((n) => n.trim().replace(/\s+/g, " "))
+                    .filter(Boolean);
+            }
+
+            let cantidad = 1;
+            let cantidad_texto = "";
+            const matchCant = resto.match(/^(\d+(?:[.,]\d+)?)\s*[xX×]?\s+(.+)$/);
+            if (matchCant) {
+                const n = Number(matchCant[1].replace(",", "."));
+                if (Number.isFinite(n) && n > 0) {
+                    cantidad = n;
+                    cantidad_texto = matchCant[1];
+                    resto = matchCant[2].trim();
+                }
+            }
+
+            return {
+                nombre: resto,
+                cantidad,
+                cantidad_texto,
+                responsables
+            };
+        });
+}
+
 export function tienePermisoLista(rol, accion) {
-    if (rol === "creador") return true;
-    if (accion === "ver") return rol === "editar" || rol === "agregar";
-    if (accion === "agregar") return rol === "editar" || rol === "agregar";
-    if (accion === "editar") return rol === "editar";
+    if (rol === "creador" || rol === "organizador") return true;
+    if (accion === "ver") return rol === "editar" || rol === "agregar" || rol === "participante";
+    if (accion === "agregar") return rol === "editar" || rol === "agregar" || rol === "participante";
+    if (accion === "editar") return rol === "editar" || rol === "participante";
     return false;
 }
 
@@ -51,13 +105,6 @@ export function mensajePermisoLista(accion) {
     return "No tenés permiso para realizar esta acción en la lista";
 }
 
-/* Nombres por defecto de las dos etapas segun el tipo de lista.
-   Las listas normales tienen dos vistas:
-   - "Comprar" (lista de compra) o "Preparar" (lista general): etapa 1.
-   - "Cargar": etapa 2.
-   En una lista de compras la etapa 1 se marca "Comprado" y la 2 "Cargado".
-   En una lista general (ej. camping) la etapa 1 es "Listo" y la 2 "Cargado".
-   En una lista de evento nace directamente en la etapa 2 (checklist): la etapa 1 no se usa. */
 export function etapasPorDefecto(tipo) {
     if (tipo === "compra") {
         return { nombre_etapa_1: "Comprado", nombre_etapa_2: "Cargado" };
@@ -88,7 +135,6 @@ function normalizarCantidad(cantidad, nombreItem) {
     return numero;
 }
 
-/* Normaliza un item de lista o de plantilla. Devuelve solo nombre, cantidad y notas. */
 export function normalizarItem(item, indice) {
     if (!item || typeof item !== "object" || Array.isArray(item)) {
         throw new ServerError(`El ítem ${indice + 1} no tiene un formato válido`, 400);
@@ -105,6 +151,7 @@ export function normalizarItem(item, indice) {
     return {
         nombre: item.nombre.trim(),
         cantidad: normalizarCantidad(item.cantidad, item.nombre.trim()),
+        cantidad_texto: typeof item.cantidad_texto === "string" ? item.cantidad_texto.trim() : "",
         notas: typeof item.notas === "string" ? item.notas.trim() : ""
     };
 }
@@ -117,13 +164,17 @@ export function normalizarItems(items) {
     return items.map((item, indice) => normalizarItem(item, indice));
 }
 
-/* Resumen de una lista. Ademas de los contadores historicos, calcula el avance de las dos vistas:
-   - Vista "Comprar"/"Preparar": solo los items que no se agregaron directo a Cargar.
-   - Vista "Cargar": los items que ya estan listos (etapa_1) o se agregaron directo.
-   Ejemplo: Comprado 8/10 y Cargado 3/8. */
+export function itemEstaPendiente(item, usar_segunda_etapa) {
+    if (!usar_segunda_etapa) {
+        return !item.etapa_1 && !item.etapa_2;
+    }
+    return !item.etapa_2;
+}
+
 export function calcularResumenLista(lista) {
     const items = lista.items || [];
     const total_items = items.length;
+    const { usar_segunda_etapa } = resolverOpcionesLista(lista);
 
     const items_comprar = items.filter((item) => !item.directo_a_cargar);
     const items_cargar = items.filter((item) => item.etapa_1);
@@ -136,20 +187,22 @@ export function calcularResumenLista(lista) {
     const pendientes_etapa_1 = total_items - etapa_1_completos;
     const para_cargar = items_cargar.filter((item) => !item.etapa_2).length;
 
+    const pendientes = usar_segunda_etapa
+        ? items.filter((item) => !item.etapa_2).length
+        : items.filter((item) => !item.etapa_2).length;
+
     return {
         total_items,
-        /* Vista "Comprar"/"Preparar" */
         total_comprar: items_comprar.length,
         comprados,
         porcentaje_comprar: items_comprar.length ? Math.round((comprados / items_comprar.length) * 100) : 0,
-        /* Vista "Cargar" */
         total_cargar: items_cargar.length,
         cargados,
         porcentaje_carga: items_cargar.length ? Math.round((cargados / items_cargar.length) * 100) : 0,
-        /* Contadores historicos (compatibilidad) */
         etapa_1_completos,
         etapa_2_completos,
         pendientes_etapa_1,
+        pendientes,
         para_cargar,
         porcentaje_etapa_1: total_items ? Math.round((etapa_1_completos / total_items) * 100) : 0,
         porcentaje_etapa_2: total_items ? Math.round((etapa_2_completos / total_items) * 100) : 0,
@@ -157,21 +210,17 @@ export function calcularResumenLista(lista) {
     };
 }
 
-/* Convierte un item (o subdocumento) en objeto plano y normaliza sus responsables.
-   Para listas normales responsables es siempre []. Para listas de evento cada elemento queda:
-   { _id (relacion), id_responsable, nombre, color, llevado, fecha_llevado }.
-   Si el documento viene populado, nombre sale del responsable; si no, queda null. */
 export function serializarItem(item) {
     const objeto = typeof item.toObject === "function" ? item.toObject() : { ...item };
 
     return {
         ...objeto,
         responsables: (objeto.responsables || []).map((registro) => {
-            /* Ya viene normalizado (por ejemplo si se serializa dos veces) */
-            if (registro && registro.fk_id_responsable === undefined && registro.id_responsable !== undefined) {
+            if (registro && registro.fk_id_responsable === undefined && registro.fk_id_participante === undefined && registro.id_responsable !== undefined) {
                 return {
                     _id: registro._id,
                     id_responsable: registro.id_responsable,
+                    id_participante: registro.id_participante ?? null,
                     nombre: registro.nombre ?? null,
                     color: registro.color ?? null,
                     llevado: Boolean(registro.llevado),
@@ -179,14 +228,18 @@ export function serializarItem(item) {
                 };
             }
 
+            const participante = registro.fk_id_participante;
             const responsable = registro.fk_id_responsable;
-            const idResponsable = responsable?._id ?? registro.fk_id_responsable;
+            const entidad = participante || responsable;
+            const idParticipante = participante?._id ?? registro.fk_id_participante ?? null;
+            const idResponsable = responsable?._id ?? registro.fk_id_responsable ?? idParticipante;
 
             return {
                 _id: registro._id,
                 id_responsable: idResponsable,
-                nombre: typeof responsable === "object" && responsable !== null ? responsable.nombre : null,
-                color: typeof responsable === "object" && responsable !== null ? (responsable.color ?? null) : null,
+                id_participante: idParticipante,
+                nombre: typeof entidad === "object" && entidad !== null ? entidad.nombre : null,
+                color: typeof entidad === "object" && entidad !== null ? (entidad.color ?? null) : null,
                 llevado: Boolean(registro.llevado),
                 fecha_llevado: registro.fecha_llevado ?? null
             };
@@ -194,12 +247,6 @@ export function serializarItem(item) {
     };
 }
 
-/* Convierte el documento de Mongoose en un objeto plano y le agrega:
-   - items: con responsables normalizados (ver serializarItem).
-   - resumen: contadores de items por etapa.
-   - rol: "creador", "editar" o "agregar" segun el usuario indicado (si no se indica, se asume creador).
-   - es_creador: booleano segun el usuario indicado.
-   - compartidos: lista de usuarios con acceso (solo se expone al creador; los demas reciben []). */
 export function serializarLista(lista, usuario_id) {
     const objeto = typeof lista.toObject === "function" ? lista.toObject() : { ...lista };
     const idCreador = objeto.fk_id_creador?._id ?? objeto.fk_id_creador;
@@ -229,7 +276,8 @@ export function serializarLista(lista, usuario_id) {
         : [];
 
     const items = (objeto.items || []).map(serializarItem);
-    const objetoConItems = { ...objeto, items };
+    const opciones = resolverOpcionesLista(objeto);
+    const objetoConItems = { ...objeto, items, ...opciones };
 
     return {
         ...objetoConItems,

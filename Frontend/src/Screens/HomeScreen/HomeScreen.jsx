@@ -9,27 +9,35 @@ export default function HomeScreen() {
 
     const modulos = [
         {
-            titulo: 'Listas',
-            descripcion: 'Listas de compras y listas generales con dos etapas: primero marcás lo que compraste o tenés listo y después confirmás lo que cargaste.',
-            enlace: '/listas',
-            boton: 'Ir a mis listas',
-            badge: 'Compras y organización',
+            titulo: 'Espacios',
+            descripcion: 'Organizá un viaje, evento, convivencia o compra en un solo lugar: participantes, listas y gastos juntos.',
+            enlace: '/espacios',
+            boton: 'Ir a mis espacios',
+            badge: 'Nuevo · Todo en uno',
             claseBadge: 'badge-primary'
         },
         {
-            titulo: 'Plantillas',
-            descripcion: 'Listas públicas compartidas por la comunidad. Usá una plantilla para crear tu propia copia editable o proponé mejoras al creador.',
-            enlace: '/plantillas',
-            boton: 'Explorar plantillas',
-            badge: 'Comunidad',
+            titulo: 'Listas sueltas',
+            descripcion: 'Listas rápidas sin Espacio: compras en dos etapas o checklists con responsables.',
+            enlace: '/listas',
+            boton: 'Ir a mis listas',
+            badge: 'Compras y organización',
             claseBadge: 'badge-info'
         },
         {
+            titulo: 'Plantillas',
+            descripcion: 'Listas públicas de la comunidad. Usá una para crear tu copia editable o guardá tus listas.',
+            enlace: '/plantillas',
+            boton: 'Explorar plantillas',
+            badge: 'Comunidad',
+            claseBadge: 'badge-neutral'
+        },
+        {
             titulo: 'Cuentas Claras',
-            descripcion: 'Dividí gastos en grupo: registrá quién pagó y entre quiénes se divide cada gasto, mirá quién debe a quién y analizá tus gastos con gráficos.',
+            descripcion: 'Tus grupos clásicos de gastos compartidos. También podés convertirlos en un Espacio.',
             enlace: '/cuentas-claras',
             boton: 'Abrir Cuentas Claras',
-            badge: 'Gastos compartidos',
+            badge: 'Grupos clásicos',
             claseBadge: 'badge-success'
         }
     ]
@@ -46,13 +54,13 @@ export default function HomeScreen() {
                                 ¡Hola{user?.name ? `, ${user.name}` : ''}!
                             </h1>
                             <InfoTooltip etiqueta="Para qué sirve este panel">
-                                Este es tu panel de organización. Elegí uno de los módulos para empezar.
+                                Desde acá podés organizar todo alrededor de un Espacio o seguir usando tus listas sueltas, plantillas y grupos clásicos.
                             </InfoTooltip>
                         </div>
                     </div>
                 </div>
 
-                <div className="grid grid-3">
+                <div className="grid grid-2">
                     {modulos.map((modulo) => (
                         <article key={modulo.enlace} className="card lista-card home-module-card">
                             <div>

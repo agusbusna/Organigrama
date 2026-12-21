@@ -20,10 +20,12 @@ import {
 } from "../utils/evento.utils.js";
 import {
     calcularResumenLista,
+    derivarTipoDesdeOpciones,
     etapasPorDefecto,
     mensajePermisoLista,
     normalizarItem,
     normalizarItems,
+    resolverOpcionesLista,
     tienePermisoLista,
     serializarItem,
     serializarLista,
@@ -257,13 +259,37 @@ async function normalizarItemEvento(entrada, indice) {
 
 class ListaController {
     async create(request, response) {
-        const { titulo, descripcion, tipo = "general", nombre_etapa_1, nombre_etapa_2, items } = request.body;
+        const {
+            titulo,
+            descripcion,
+            tipo: tipoBody,
+            usar_segunda_etapa,
+            usar_responsables,
+            nombre_etapa_1,
+            nombre_etapa_2,
+            items
+        } = request.body;
 
         if (!validarStringRequerido(titulo)) {
             throw new ServerError("El campo titulo es requerido", 400);
         }
 
+        const tieneOpciones = typeof usar_segunda_etapa === "boolean" || typeof usar_responsables === "boolean";
+        const tipo = tieneOpciones
+            ? derivarTipoDesdeOpciones({
+                usar_segunda_etapa: typeof usar_segunda_etapa === "boolean" ? usar_segunda_etapa : true,
+                usar_responsables: Boolean(usar_responsables)
+            })
+            : (tipoBody || "general");
+
         validarTipoLista(tipo);
+
+        const opcionesFinales = tieneOpciones
+            ? {
+                usar_segunda_etapa: typeof usar_segunda_etapa === "boolean" ? usar_segunda_etapa : true,
+                usar_responsables: Boolean(usar_responsables)
+            }
+            : resolverOpcionesLista({ tipo });
 
         if (descripcion !== undefined && typeof descripcion !== "string") {
             throw new ServerError("El campo descripcion debe ser texto", 400);
@@ -281,7 +307,7 @@ class ListaController {
 
         let itemsNormalizados;
 
-        if (tipo === "evento") {
+        if (tipo === "evento" || opcionesFinales.usar_responsables) {
             if (items === undefined) {
                 itemsNormalizados = [];
             } else {
@@ -309,6 +335,7 @@ class ListaController {
             titulo: titulo.trim(),
             descripcion: typeof descripcion === "string" ? descripcion.trim() : "",
             tipo,
+            ...opcionesFinales,
             ...etapas,
             items: itemsNormalizados,
             fk_id_creador: request.user.id
@@ -334,7 +361,9 @@ class ListaController {
             throw new ServerError("estado debe ser 'pendiente', 'en_proceso' o 'completada'", 400);
         }
 
-        let listas = await obtenerListasPorUsuario(request.user.id);
+        let todasListas = await obtenerListasPorUsuario(request.user.id);
+        const total_sin_filtro = todasListas.length;
+        let listas = todasListas;
 
         if (tipo) {
             listas = listas.filter((lista) => lista.tipo === tipo);
@@ -366,7 +395,8 @@ class ListaController {
             ok: true,
             message: "Listas obtenidas correctamente",
             data: {
-                listas: listasSerializadas
+                listas: listasSerializadas,
+                total_sin_filtro
             }
         });
     }

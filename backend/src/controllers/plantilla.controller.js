@@ -21,8 +21,10 @@ import {
 import ServerError from "../utils/serverError.utils.js";
 import { esObjectIdValido, escaparRegex, validarStringRequerido } from "../utils/validations.utils.js";
 import {
+    derivarTipoDesdeOpciones,
     etapasPorDefecto,
     normalizarItems,
+    resolverOpcionesLista,
     serializarLista,
     validarNombreEtapa,
     validarTipoPlantilla
@@ -66,10 +68,7 @@ async function crearPlantillaDesdeLista(lista_id, usuario_id, overrides = {}) {
         throw new ServerError("No tenés permiso para usar esta lista", 403);
     }
 
-    if (lista.tipo === "evento") {
-        throw new ServerError("Las listas de evento con responsables no se pueden guardar como plantilla", 400);
-    }
-
+    const opciones = resolverOpcionesLista(lista);
     const titulo = overrides.titulo !== undefined ? overrides.titulo : lista.titulo;
 
     if (!validarStringRequerido(titulo)) {
@@ -80,7 +79,9 @@ async function crearPlantillaDesdeLista(lista_id, usuario_id, overrides = {}) {
         throw new ServerError("El campo descripcion debe ser texto", 400);
     }
 
-    const tipo = overrides.tipo !== undefined ? overrides.tipo : lista.tipo;
+    const tipo = overrides.tipo !== undefined
+        ? overrides.tipo
+        : derivarTipoDesdeOpciones(opciones);
     validarTipoPlantilla(tipo);
 
     const nombre_etapa_1 = validarNombreEtapa(
@@ -92,6 +93,7 @@ async function crearPlantillaDesdeLista(lista_id, usuario_id, overrides = {}) {
         "nombre_etapa_2"
     );
 
+    /* Se guardan los items sin responsables asignados para que sean reutilizables */
     const items = overrides.items !== undefined
         ? normalizarItems(overrides.items)
         : lista.items.map((item) => ({
@@ -104,6 +106,8 @@ async function crearPlantillaDesdeLista(lista_id, usuario_id, overrides = {}) {
         titulo: titulo.trim(),
         descripcion: typeof overrides.descripcion === "string" ? overrides.descripcion.trim() : lista.descripcion,
         tipo,
+        usar_segunda_etapa: opciones.usar_segunda_etapa,
+        usar_responsables: opciones.usar_responsables,
         nombre_etapa_1,
         nombre_etapa_2,
         items,
@@ -298,22 +302,33 @@ class PlantillaController {
        La lista clonada es independiente: editarla no modifica la plantilla original. */
     async clonar(request, response) {
         const plantilla = await obtenerPlantillaODar404(request.params.plantilla_id);
-        const { titulo } = request.body || {};
+        const { titulo, fk_id_espacio = null } = request.body || {};
 
         if (titulo !== undefined && !validarStringRequerido(titulo)) {
             throw new ServerError("El titulo debe ser un texto no vacío", 400);
         }
 
+        if (fk_id_espacio !== null && fk_id_espacio !== "" && !esObjectIdValido(String(fk_id_espacio))) {
+            throw new ServerError("fk_id_espacio no es un id válido", 400);
+        }
+
+        const opciones = resolverOpcionesLista(plantilla);
+
         const lista = await crearLista({
             titulo: titulo !== undefined ? titulo.trim() : plantilla.titulo,
             descripcion: plantilla.descripcion,
             tipo: plantilla.tipo,
+            usar_segunda_etapa: opciones.usar_segunda_etapa,
+            usar_responsables: opciones.usar_responsables,
+            fk_id_espacio: fk_id_espacio || null,
             nombre_etapa_1: plantilla.nombre_etapa_1,
             nombre_etapa_2: plantilla.nombre_etapa_2,
             items: plantilla.items.map((item) => ({
                 nombre: item.nombre,
                 cantidad: item.cantidad,
-                notas: item.notas
+                notas: item.notas,
+                etapa_1: !opciones.usar_segunda_etapa,
+                etapa_2: false
             })),
             fk_id_creador: request.user.id,
             fk_id_plantilla_origen: plantilla._id

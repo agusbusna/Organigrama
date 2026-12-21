@@ -1,4 +1,4 @@
-/* Barra superior de navegacion (Encabezado) */
+/* Barra superior de navegacion (Encabezado) + barra inferior mobile-first */
 
 .topbar {
     background: #0f172a;
@@ -14,8 +14,7 @@
     padding: 10px 20px;
     display: flex;
     align-items: center;
-    gap: 18px;
-    flex-wrap: wrap;
+    gap: 16px;
 }
 
 .brand {
@@ -26,6 +25,7 @@
     font-size: 1.05rem;
     color: #fff;
     letter-spacing: -.01em;
+    flex-shrink: 0;
 }
 
 .brand-dot {
@@ -40,7 +40,7 @@
     display: flex;
     gap: 4px;
     flex: 1;
-    flex-wrap: wrap;
+    min-width: 0;
 }
 
 .nav-link {
@@ -49,6 +49,7 @@
     border-radius: 8px;
     font-weight: 600;
     font-size: .9rem;
+    white-space: nowrap;
     transition: background .15s ease, color .15s ease;
 }
 
@@ -65,9 +66,18 @@
 .topbar-user {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: .88rem;
+    gap: 8px;
+    font-size: .86rem;
     color: #cbd5e1;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.topbar-user-name {
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .btn-logout {
@@ -80,13 +90,57 @@
     filter: none;
 }
 
+/* Barra inferior fija solo en pantallas chicas */
+.bottom-nav {
+    display: none;
+}
+
 @media (max-width: 720px) {
     .topbar-inner {
-        gap: 8px;
+        padding: 10px 14px;
+        gap: 10px;
     }
 
-    .topbar-user {
-        width: 100%;
-        justify-content: space-between;
+    .nav-links {
+        display: none;
+    }
+
+    .topbar-user-name {
+        max-width: 100px;
+    }
+
+    .bottom-nav {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 30;
+        background: #0f172a;
+        border-top: 1px solid rgba(255, 255, 255, .12);
+        padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+        gap: 2px;
+    }
+
+    .bottom-nav-link {
+        color: #cbd5e1;
+        text-align: center;
+        padding: 8px 4px;
+        border-radius: 8px;
+        font-size: .74rem;
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .bottom-nav-link.active {
+        background: var(--primary);
+        color: #fff;
+    }
+
+    .page {
+        padding-bottom: 88px;
     }
 }

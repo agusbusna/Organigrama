@@ -2,14 +2,23 @@ import mongoose from "mongoose";
 import { USUARIO_COLLECTION_NAME } from "./user.model.js";
 import { PLANTILLA_COLLECTION_NAME } from "./plantilla.model.js";
 import { RESPONSABLE_EVENTO_COLLECTION_NAME } from "./responsableEvento.model.js";
+import { ESPACIO_COLLECTION_NAME } from "./espacio.model.js";
+import { PARTICIPANTE_ESPACIO_COLLECTION_NAME } from "./participanteEspacio.model.js";
 
-/* Relacion item - responsable en listas de evento.
+/* Relacion item - responsable.
+   - En listas dentro de un Espacio apunta a un participante (fk_id_participante).
+   - En listas de evento legacy apunta a ResponsableEvento (fk_id_responsable).
    El tildado es por persona: cada responsable marca por separado si llevo el item. */
 const responsableItemSchema = new mongoose.Schema({
     fk_id_responsable: {
         ref: RESPONSABLE_EVENTO_COLLECTION_NAME,
         type: mongoose.Schema.Types.ObjectId,
-        required: true
+        default: null
+    },
+    fk_id_participante: {
+        ref: PARTICIPANTE_ESPACIO_COLLECTION_NAME,
+        type: mongoose.Schema.Types.ObjectId,
+        default: null
     },
     llevado: {
         type: Boolean,
@@ -32,18 +41,22 @@ const itemListaSchema = new mongoose.Schema({
         default: 1,
         min: 0.01
     },
+    cantidad_texto: {
+        type: String,
+        default: "",
+        trim: true
+    },
     notas: {
         type: String,
         default: "",
         trim: true
     },
-    /* Vista "Comprar" / "Preparar": Comprado / Listo.
-       Al marcarse, el ítem pasa automaticamente como pendiente a la vista "Cargar". */
+    /* Etapa 1: Comprado / Listo. */
     etapa_1: {
         type: Boolean,
         default: false
     },
-    /* Vista "Cargar": Cargado (en el auto, mochila, etc.) */
+    /* Etapa 2: Cargado / Llevado. */
     etapa_2: {
         type: Boolean,
         default: false
@@ -56,22 +69,23 @@ const itemListaSchema = new mongoose.Schema({
         type: Date,
         default: null
     },
-    /* true si el ítem se agrego directo a "Cargar" (ej: la carpa, algo que ya está en casa).
-       Nace en la vista "Cargar" sin pasar por "Comprar" y se mantiene ahí al reutilizar la lista. */
+    /* true si el ítem se agrego directo a "Cargar" (ej: la carpa, algo que ya está en casa). */
     directo_a_cargar: {
         type: Boolean,
         default: false
     },
-    /* Responsables del item (solo listas de tipo "evento"). Puede quedar vacio = "Sin asignar" */
+    /* Responsables del item (listas con responsables o legacy tipo "evento"). */
     responsables: {
         type: [responsableItemSchema],
         default: []
+    },
+    /* Si este item comprado ya se cargo como gasto en Cuentas Claras */
+    fk_id_gasto: {
+        type: mongoose.Schema.Types.ObjectId,
+        default: null
     }
 });
 
-/* Usuario con el que se compartio la lista y permiso que tiene:
-   - "editar": puede modificar los datos de la lista, agregar/editar/eliminar items, marcar checks y reiniciar.
-   - "agregar": solo puede ver la lista y agregar items nuevos. */
 const compartidoListaSchema = new mongoose.Schema({
     fk_id_usuario: {
         ref: USUARIO_COLLECTION_NAME,
@@ -101,9 +115,24 @@ const listaSchema = new mongoose.Schema({
         default: "",
         trim: true
     },
-    /* Tipos:
-       - "compra" / "general": listas normales con dos vistas: "Comprar" (o "Preparar") y "Cargar".
-       - "evento": lista de evento con responsables; nace en etapa 2 (checklist) y el tildado es por responsable. */
+    /* Espacio al que pertenece (null = lista suelta, sin Espacio) */
+    fk_id_espacio: {
+        ref: ESPACIO_COLLECTION_NAME,
+        type: mongoose.Schema.Types.ObjectId,
+        default: null,
+        index: true
+    },
+    /* Dos opciones simples que reemplazan los 3 tipos largos.
+       Si son null/undefined en documentos legacy, se deducen desde `tipo`. */
+    usar_segunda_etapa: {
+        type: Boolean,
+        default: undefined
+    },
+    usar_responsables: {
+        type: Boolean,
+        default: undefined
+    },
+    /* Campo legacy conservado por compatibilidad */
     tipo: {
         type: String,
         enum: ["compra", "general", "evento"],
@@ -129,12 +158,10 @@ const listaSchema = new mongoose.Schema({
         required: true,
         index: true
     },
-    /* Usuarios a los que se les compartio la lista, con su permiso */
     compartidos: {
         type: [compartidoListaSchema],
         default: []
     },
-    /* Si la lista se creo clonando una plantilla, guarda cual fue */
     fk_id_plantilla_origen: {
         ref: PLANTILLA_COLLECTION_NAME,
         type: mongoose.Schema.Types.ObjectId,

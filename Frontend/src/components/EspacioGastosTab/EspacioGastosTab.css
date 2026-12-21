@@ -1,0 +1,9 @@
+.moneda-toggle {
+    display: inline-flex;
+    gap: 6px;
+}
+
+.pago-anulado {
+    opacity: .6;
+    text-decoration: line-through;
+}

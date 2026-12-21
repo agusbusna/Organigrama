@@ -19,9 +19,11 @@ export function construirQueryString(parametros = {}) {
     return texto ? `?${texto}` : ''
 }
 
-/* Fetch centralizado: agrega el token de sesion y devuelve siempre un JSON con { ok, message, data } */
-export async function apiRequest(path, { method = 'GET', body } = {}) {
-    const access_token = localStorage.getItem('access_token')
+/* Fetch centralizado: agrega el token de sesion (o de invitado si no hay sesion) y devuelve siempre un JSON con { ok, message, data } */
+export async function apiRequest(path, { method = 'GET', body, tokenOverride } = {}) {
+    const access_token = tokenOverride !== undefined
+        ? tokenOverride
+        : (localStorage.getItem('access_token') || localStorage.getItem('guest_token'))
     const headers = {}
 
     if (body !== undefined) {

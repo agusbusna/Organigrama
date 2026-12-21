@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import Encabezado from '../../components/Encabezado/Encabezado'
 import InfoTooltip from '../../components/InfoTooltip/InfoTooltip'
 import { crearGrupo, eliminarGrupo, obtenerGrupos } from '../../services/cuentasClarasService'
+import { importarGrupoComoEspacio } from '../../services/espacioService'
 import { formatearFechaHora, formatearMoneda } from '../../utils/formato'
 import './CuentasClarasScreen.css'
 
@@ -107,6 +108,16 @@ export default function CuentasClarasScreen() {
         }
 
         cargarGrupos()
+    }
+
+    async function handleConvertirEnEspacio(event, grupo) {
+        event.stopPropagation()
+        const data = await importarGrupoComoEspacio(grupo._id, 'otro')
+        if (!data.ok) {
+            setError(data.message)
+            return
+        }
+        navigate(`/espacios/${data.data.espacio._id}`)
     }
 
     return (
@@ -264,13 +275,22 @@ export default function CuentasClarasScreen() {
                                             Abrir grupo
                                         </button>
                                         {grupo.rol === 'creador' && (
-                                            <button
-                                                type="button"
-                                                className="btn btn-danger btn-sm"
-                                                onClick={(event) => handleEliminar(event, grupo)}
-                                            >
-                                                Eliminar
-                                            </button>
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-secondary btn-sm"
+                                                    onClick={(event) => handleConvertirEnEspacio(event, grupo)}
+                                                >
+                                                    Pasar a Espacio
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-danger btn-sm"
+                                                    onClick={(event) => handleEliminar(event, grupo)}
+                                                >
+                                                    Eliminar
+                                                </button>
+                                            </>
                                         )}
                                     </div>
                                 </div>

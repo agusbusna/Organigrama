@@ -50,66 +50,40 @@
     color: var(--muted);
 }
 
-.lista-form .tipo-selector {
+.lista-form .tipo-opciones-simples {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
 }
 
-.lista-form .tipo-opcion {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    min-height: 42px;
-    padding: 8px 12px;
+.lista-form .tipo-opcion-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
     border: 1px solid #cbd5e1;
     border-radius: 10px;
-    background: #fff;
-    color: #475569;
-    font: inherit;
-    font-size: .9rem;
-    font-weight: 600;
-    line-height: 1.2;
-    text-align: center;
-    cursor: pointer;
-    transition: background .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
-}
-
-.lista-form .tipo-opcion:hover {
-    border-color: #94a3b8;
     background: #f8fafc;
+    cursor: pointer;
+    line-height: 1.3;
+    min-width: 0;
+}
+
+.lista-form .tipo-opcion-check input {
+    margin-top: 3px;
+    flex-shrink: 0;
+}
+
+.lista-form .tipo-opcion-check strong {
+    font-size: .9rem;
     color: var(--text);
-}
-
-.lista-form .tipo-opcion:focus-visible {
-    outline: 2px solid #c7d2fe;
-    outline-offset: 1px;
-    border-color: var(--primary);
-}
-
-.lista-form .tipo-opcion.activo {
-    border-color: var(--primary);
-    background: var(--primary);
-    color: #fff;
-    box-shadow: 0 8px 18px -12px rgba(79, 70, 229, .9);
-}
-
-.lista-form .tipo-opcion.activo:hover {
-    border-color: var(--primary-dark);
-    background: var(--primary-dark);
-    color: #fff;
-}
-
-.lista-form .tipo-opcion.activo:focus-visible {
-    outline-offset: 2px;
 }
 
 .lista-form .lista-form-fila {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
-    align-items: start;
+    align-items: end;
 }
 
 .lista-form .input {
@@ -240,7 +214,7 @@
         grid-template-columns: 1fr;
     }
 
-    .lista-form .tipo-selector,
+    .lista-form .tipo-opciones-simples,
     .lista-form .lista-form-fila {
         grid-template-columns: 1fr;
     }

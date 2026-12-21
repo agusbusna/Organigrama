@@ -1,0 +1,8 @@
+/* Estilos de EspacioDetalleScreen */
+
+.espacio-detalle-meta {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+}

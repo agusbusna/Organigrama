@@ -9,6 +9,7 @@ Sintaxis:
 import ENVIRONMENT from "../config/environment.config.js"
 import mailerTransport from "../config/mailer.config.js"
 import { actualizarUsuarioPorId, buscarUsuarioPorEmailInsensible, buscarUsuarioPorId, crearUsuario } from "../repository/user.repository.js"
+import { vincularParticipacionesPorEmail } from "../repository/participanteEspacio.repository.js"
 import ServerError from "../utils/serverError.utils.js"
 import { normalizarEmail, validarEmail, validarStringRequerido } from "../utils/validations.utils.js"
 import { ASUNTO_EMAIL_VERIFICACION, construirHtmlEmailVerificacion } from "../utils/email.utils.js"
@@ -208,6 +209,9 @@ class AuthController {
                 email_verificado: true
             }
         )
+
+        /* Si el usuario ya figuraba como invitado con ese email en algun Espacio, lo vincula */
+        await vincularParticipacionesPorEmail(usuario._id, usuario.email)
 
         return response.status(200).json({
             ok: true,

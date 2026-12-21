@@ -1,33 +1,51 @@
 import Lista from "../models/lista.model.js";
 
-/* Al leer listas para mostrar se popular el creador, los usuarios con los que se compartio
-   y los responsables de cada item (listas de evento) */
 const POPULATE_LISTA = [
     { path: "fk_id_creador", select: "nombre email" },
     { path: "compartidos.fk_id_usuario", select: "nombre email" },
-    { path: "items.responsables.fk_id_responsable", select: "nombre color" }
+    { path: "items.responsables.fk_id_responsable", select: "nombre color" },
+    { path: "items.responsables.fk_id_participante", select: "nombre color rol activo fk_id_usuario" }
 ];
 
-/* Devuelve las listas propias del usuario y aquellas que otro usuario le compartio */
-export async function obtenerListasPorUsuario(usuario_id) {
+/* Listas propias o compartidas con el usuario (incluye sueltas y de sus espacios) */
+export async function obtenerListasPorUsuario(usuario_id, { soloSueltas = false } = {}) {
+    const filtro = {
+        $or: [
+            { fk_id_creador: usuario_id },
+            { "compartidos.fk_id_usuario": usuario_id }
+        ]
+    };
+
+    if (soloSueltas) {
+        filtro.$and = [
+            {
+                $or: [
+                    { fk_id_espacio: null },
+                    { fk_id_espacio: { $exists: false } }
+                ]
+            }
+        ];
+    }
+
     return await Lista
-        .find({
-            $or: [
-                { fk_id_creador: usuario_id },
-                { "compartidos.fk_id_usuario": usuario_id }
-            ]
-        })
+        .find(filtro)
         .sort({ fecha_actualizacion: -1, fecha_creacion: -1 })
         .populate(POPULATE_LISTA)
         .lean();
 }
 
-/* Documento sin popular: ideal para operar y guardar */
+export async function obtenerListasPorEspacio(espacio_id) {
+    return await Lista
+        .find({ fk_id_espacio: espacio_id })
+        .sort({ fecha_actualizacion: -1, fecha_creacion: -1 })
+        .populate(POPULATE_LISTA)
+        .lean();
+}
+
 export async function obtenerListaPorId(lista_id) {
     return await Lista.findById(lista_id);
 }
 
-/* Documento con creador y compartidos populados: ideal para serializar respuestas */
 export async function obtenerListaPobladaPorId(lista_id) {
     return await Lista.findById(lista_id).populate(POPULATE_LISTA).lean();
 }

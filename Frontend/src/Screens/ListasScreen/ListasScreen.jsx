@@ -7,20 +7,16 @@ import './ListasScreen.css'
 
 const FORM_INICIAL = {
     titulo: '',
-    tipo: 'compra',
+    usar_segunda_etapa: true,
+    usar_responsables: false,
     descripcion: '',
     items: ''
 }
 
-const TIPOS_LISTA = [
-    { valor: 'compra', etiqueta: 'Comprar y cargar' },
-    { valor: 'general', etiqueta: 'Preparar y cargar' },
-    { valor: 'evento', etiqueta: 'Evento' }
-]
-
 export default function ListasScreen() {
     const navigate = useNavigate()
     const [listas, setListas] = useState([])
+    const [totalSinFiltro, setTotalSinFiltro] = useState(0)
     const [filtroTipo, setFiltroTipo] = useState('')
     const [cargando, setCargando] = useState(true)
     const [error, setError] = useState('')
@@ -34,6 +30,7 @@ export default function ListasScreen() {
 
         if (data.ok) {
             setListas(data.data.listas)
+            setTotalSinFiltro(data.data.total_sin_filtro ?? data.data.listas.length)
             setError('')
         } else {
             setError(data.message)
@@ -50,6 +47,7 @@ export default function ListasScreen() {
 
             if (data.ok) {
                 setListas(data.data.listas)
+                setTotalSinFiltro(data.data.total_sin_filtro ?? data.data.listas.length)
                 setError('')
             } else {
                 setError(data.message)
@@ -87,7 +85,8 @@ export default function ListasScreen() {
         setGuardando(true)
         const data = await crearLista({
             titulo: form.titulo,
-            tipo: form.tipo,
+            usar_segunda_etapa: form.usar_segunda_etapa,
+            usar_responsables: form.usar_responsables,
             descripcion: form.descripcion,
             items
         })
@@ -126,10 +125,7 @@ export default function ListasScreen() {
         { valor: 'general', etiqueta: 'Generales' },
         { valor: 'evento', etiqueta: 'Eventos' }
     ]
-    const esEventoForm = form.tipo === 'evento'
-    const ayudaTipo = esEventoForm
-        ? 'Nace como checklist (no tiene vista Comprar/Preparar). Cada ítem puede tener uno o varios responsables, con pestañas por persona y tildado por persona.'
-        : 'Una lista con dos vistas: al marcar un ítem como comprado o listo aparece pendiente en «Cargar». También podés agregar ítems directo a «Cargar».'
+    const esEventoForm = form.usar_responsables
 
     return (
         <div className="app">
@@ -165,26 +161,34 @@ export default function ListasScreen() {
                         <h2 className="card-title">Crear lista</h2>
 
                         <div className="field">
-                            <div className="field-label-row">
-                                <span className="field-label" id="tipo-lista-label">Tipo de lista</span>
-                                <InfoTooltip etiqueta="Sobre el tipo de lista">{ayudaTipo}</InfoTooltip>
-                            </div>
-                            <div className="tipo-selector" role="group" aria-labelledby="tipo-lista-label">
-                                {TIPOS_LISTA.map((tipo) => {
-                                    const activo = form.tipo === tipo.valor
-
-                                    return (
-                                        <button
-                                            key={tipo.valor}
-                                            type="button"
-                                            className={`tipo-opcion${activo ? ' activo' : ''}`}
-                                            aria-pressed={activo}
-                                            onClick={() => setForm({ ...form, tipo: tipo.valor })}
-                                        >
-                                            {tipo.etiqueta}
-                                        </button>
-                                    )
-                                })}
+                            <span className="field-label">¿Cómo querés usar esta lista?</span>
+                            <div className="tipo-opciones-simples">
+                                <label className="tipo-opcion-check">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.usar_segunda_etapa}
+                                        onChange={(e) => setForm({ ...form, usar_segunda_etapa: e.target.checked })}
+                                    />
+                                    <span>
+                                        <strong>¿Confirmar carga en una segunda etapa?</strong>
+                                        <span className="tiny muted" style={{ display: 'block' }}>
+                                            Primero marcás «Comprado» / «Listo» y después «Cargado».
+                                        </span>
+                                    </span>
+                                </label>
+                                <label className="tipo-opcion-check">
+                                    <input
+                                        type="checkbox"
+                                        checked={form.usar_responsables}
+                                        onChange={(e) => setForm({ ...form, usar_responsables: e.target.checked })}
+                                    />
+                                    <span>
+                                        <strong>¿Asignar responsables?</strong>
+                                        <span className="tiny muted" style={{ display: 'block' }}>
+                                            Cada ítem puede tener uno o varios responsables.
+                                        </span>
+                                    </span>
+                                </label>
                             </div>
                         </div>
 
@@ -275,10 +279,26 @@ export default function ListasScreen() {
                 {cargando && <div className="empty">Cargando listas...</div>}
 
                 {!cargando && listas.length === 0 && (
-                    <div className="empty">
-                        <strong>No tenés listas todavía</strong>
-                        Creá tu primera lista con el botón «Nueva lista» o usá una plantilla de la sección Plantillas.
-                    </div>
+                    filtroTipo && totalSinFiltro > 0 ? (
+                        <div className="empty">
+                            <strong>No hay listas de este tipo</strong>
+                            Tenés {totalSinFiltro} lista(s) en otras categorías.
+                            <div className="mt-8">
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary btn-sm"
+                                    onClick={() => setFiltroTipo('')}
+                                >
+                                    Ver todas las listas
+                                </button>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="empty">
+                            <strong>No tenés listas todavía</strong>
+                            Creá tu primera lista con el botón «Nueva lista» o usá una plantilla de la sección Plantillas.
+                        </div>
+                    )
                 )}
 
                 {!cargando && listas.length > 0 && (

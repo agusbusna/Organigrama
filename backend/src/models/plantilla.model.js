@@ -32,8 +32,16 @@ const plantillaSchema = new mongoose.Schema({
     },
     tipo: {
         type: String,
-        enum: ["compra", "general"],
+        enum: ["compra", "general", "evento"],
         default: "general"
+    },
+    usar_segunda_etapa: {
+        type: Boolean,
+        default: undefined
+    },
+    usar_responsables: {
+        type: Boolean,
+        default: undefined
     },
     nombre_etapa_1: {
         type: String,

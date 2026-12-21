@@ -10,6 +10,8 @@ import listaRouter from './routes/lista.router.js'
 import responsableEventoRouter from './routes/responsableEvento.router.js'
 import plantillaRouter from './routes/plantilla.router.js'
 import cuentasClarasRouter from './routes/cuentasClaras.router.js'
+import espacioRouter from './routes/espacio.router.js'
+import invitacionRouter from './routes/invitacion.router.js'
 import ServerError from './utils/serverError.utils.js'
 
 /*
@@ -55,6 +57,8 @@ app.use('/api/listas', listaRouter)
 app.use('/api/responsables', responsableEventoRouter)
 app.use('/api/plantillas', plantillaRouter)
 app.use('/api/cuentas-claras', cuentasClarasRouter)
+app.use('/api/espacios', espacioRouter)
+app.use('/api/invitaciones', invitacionRouter)
 
 /* Cualquier ruta no registrada responde JSON en lugar del HTML por defecto de Express */
 app.use((request, response) => {

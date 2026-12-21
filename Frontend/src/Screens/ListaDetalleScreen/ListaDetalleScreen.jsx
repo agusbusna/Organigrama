@@ -759,9 +759,6 @@ export default function ListaDetalleScreen() {
         )
     }
 
-    /* relacionActiva: asignacion item-responsable de la pestaña actual (null en "Todos" y "Sin asignar").
-       En "Todos", si el ítem tiene un solo responsable, el tilde principal marca a esa persona;
-       si tiene varios, el tilde principal queda bloqueado y se usan los botones de cada responsable. */
     function renderItemEvento(item, relacionActiva) {
         const responsablesItem = item.responsables || []
         const responsableUnico = !relacionActiva && responsablesItem.length === 1 ? responsablesItem[0] : null
@@ -1039,14 +1036,17 @@ export default function ListaDetalleScreen() {
                         <div className="progress-group">
                             <div className="progress-label">
                                 <span>{lista.nombre_etapa_2} · checklist</span>
+                                <InfoTooltip etiqueta="Cómo funcionan las listas">
+                                <p className="small muted">
+                                    El ítem se considera completo cuando todos sus responsables lo marcan. Los ítems sin responsable se marcan directamente.
+                                </p>
+                            </InfoTooltip>
                                 <span>{resumen.etapa_2_completos}/{resumen.total_items}</span>
                             </div>
                             <div className="progress">
                                 <div className="progress-bar" style={{ width: `${resumen.porcentaje_etapa_2}%` }}></div>
                             </div>
-                            <p className="small muted" style={{ margin: '8px 0 0' }}>
-                                El ítem se considera completo cuando todos sus responsables lo marcan. Los ítems sin responsable se marcan directamente.
-                            </p>
+                            
                         </div>
                     ) : (
                         <div className="grid grid-2">

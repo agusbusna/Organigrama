@@ -307,33 +307,28 @@ class ListaController {
 
         let itemsNormalizados;
 
-        if (items === undefined) {
-            itemsNormalizados = [];
-        } else {
-            if (!Array.isArray(items)) {
-                throw new ServerError("items debe ser un arreglo", 400);
-            }
-
-            itemsNormalizados = [];
-
-            for (let indice = 0; indice < items.length; indice++) {
-                const entrada = items[indice];
-
-                if (!entrada || typeof entrada !== "object" || Array.isArray(entrada)) {
-                    throw new ServerError(`El ítem ${indice + 1} no tiene un formato válido`, 400);
+        if (tipo === "evento" || opcionesFinales.usar_responsables) {
+            if (items === undefined) {
+                itemsNormalizados = [];
+            } else {
+                if (!Array.isArray(items)) {
+                    throw new ServerError("items debe ser un arreglo", 400);
                 }
 
-                if (tipo === "evento" || opcionesFinales.usar_responsables || entrada.responsables !== undefined) {
-                    itemsNormalizados.push(await normalizarItemEvento(entrada, indice));
-                } else {
-                    const parseado = parsearItemConResponsables(entrada.nombre || "");
-                    if (parseado.responsables.length > 0) {
-                        itemsNormalizados.push(await normalizarItemEvento(entrada, indice));
-                    } else {
-                        itemsNormalizados.push(normalizarItem(entrada, indice));
+                itemsNormalizados = [];
+
+                for (let indice = 0; indice < items.length; indice++) {
+                    const entrada = items[indice];
+
+                    if (!entrada || typeof entrada !== "object" || Array.isArray(entrada)) {
+                        throw new ServerError(`El ítem ${indice + 1} no tiene un formato válido`, 400);
                     }
+
+                    itemsNormalizados.push(await normalizarItemEvento(entrada, indice));
                 }
             }
+        } else {
+            itemsNormalizados = items === undefined ? [] : normalizarItems(items);
         }
 
         const lista = await crearLista({
@@ -533,26 +528,10 @@ class ListaController {
             }
             itemNormalizado = await normalizarItemEvento(body, 0);
         } else {
-            if (body.responsables !== undefined && Array.isArray(body.responsables) && body.responsables.length > 0) {
-                const base = normalizarItem(body, 0);
-                const respDocs = await resolverResponsables(body.responsables);
-                itemNormalizado = {
-                    ...base,
-                    responsables: armarRelacionesResponsables(respDocs)
-                };
-            } else {
-                const parseado = parsearItemConResponsables(body.nombre || "");
-                if (parseado.responsables.length > 0) {
-                    const base = normalizarItem({ ...body, nombre: parseado.nombre }, 0);
-                    const respDocs = await resolverResponsables(parseado.responsables);
-                    itemNormalizado = {
-                        ...base,
-                        responsables: armarRelacionesResponsables(respDocs)
-                    };
-                } else {
-                    itemNormalizado = normalizarItem(body, 0);
-                }
+            if (body.responsables !== undefined) {
+                throw new ServerError("Los responsables solo se pueden asignar en listas de evento", 400);
             }
+            itemNormalizado = normalizarItem(body, 0);
 
             /* Ítem que ya está en casa: nace en la vista "Cargar" como pendiente,
                sin pasar por "Comprar"/"Preparar". */
@@ -594,6 +573,10 @@ class ListaController {
         const esEvento = lista.tipo === "evento";
         let huboCambios = false;
 
+        if (!esEvento && responsables !== undefined) {
+            throw new ServerError("Los responsables solo se pueden asignar en listas de evento", 400);
+        }
+
         if (nombre !== undefined) {
             if (!validarStringRequerido(nombre)) {
                 throw new ServerError("El nombre del ítem no puede estar vacío", 400);
@@ -622,9 +605,9 @@ class ListaController {
         let responsablesCambiaron = false;
         let habiaResponsables = false;
 
-        if (responsables !== undefined) {
-            habiaResponsables = (item.responsables || []).length > 0;
-            const relacionesPrevias = [...(item.responsables || [])];
+        if (esEvento && responsables !== undefined) {
+            habiaResponsables = item.responsables.length > 0;
+            const relacionesPrevias = [...item.responsables];
             const responsablesDocs = await resolverResponsables(responsables);
             item.responsables = armarRelacionesResponsables(responsablesDocs, relacionesPrevias);
             responsablesCambiaron = true;
@@ -692,7 +675,7 @@ class ListaController {
             throw new ServerError("valor debe ser booleano", 400);
         }
 
-        if (lista.tipo === "evento" || (responsable_id && (item.responsables || []).length > 0)) {
+        if (lista.tipo === "evento") {
             if (item.responsables.length === 0) {
                 if (responsable_id !== undefined && responsable_id !== null && responsable_id !== "") {
                     throw new ServerError("El ítem no tiene responsables asignados", 400);

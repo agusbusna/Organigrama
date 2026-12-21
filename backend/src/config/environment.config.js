@@ -19,7 +19,8 @@ const ENVIRONMENT ={
     JWT_SECRET_KEY: process.env.JWT_SECRET_KEY,
     GM_PASSWORD: process.env.GM_PASSWORD,
     GM_USERNAME: process.env.GM_USERNAME,
-    URL_BACKEND: process.env.URL_BACKEND
+    URL_BACKEND: process.env.URL_BACKEND,
+    CORS_ORIGINS: process.env.CORS_ORIGINS
 }
 
 export default ENVIRONMENT

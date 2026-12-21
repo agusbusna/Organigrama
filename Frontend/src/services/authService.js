@@ -1,4 +1,4 @@
-const URL_BACKEND = 'http://localhost:8080'
+import { URL_BACKEND } from './apiClient'
 
 export async function register (name, email, password){
     const response = await fetch(
@@ -18,7 +18,6 @@ export async function register (name, email, password){
     )
     //La respuesta del servidor la leemos como un JSON
     const data = await response.json()
-    console.log(data)
     return data
 }
 

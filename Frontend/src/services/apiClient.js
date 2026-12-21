@@ -1,4 +1,9 @@
-const URL_BACKEND = 'http://localhost:8080'
+/* URL del backend.
+   En local usa http://localhost:8080.
+   En Vercel se define con la variable de entorno VITE_API_URL. */
+export const URL_BACKEND = (
+    import.meta.env.VITE_API_URL || 'http://localhost:8080'
+).replace(/\/+$/, '')
 
 /* Arma un query string ignorando valores vacios */
 export function construirQueryString(parametros = {}) {

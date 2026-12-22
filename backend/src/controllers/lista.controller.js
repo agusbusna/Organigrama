@@ -1,5 +1,4 @@
 import {
-    actualizarListaPorId,
     crearLista,
     eliminarListaPorId,
     guardarLista,
@@ -19,16 +18,19 @@ import {
     parsearItemConResponsables
 } from "../utils/evento.utils.js";
 import {
+    OPCIONES_LISTA_DEFECTO,
     calcularResumenLista,
     derivarTipoDesdeOpciones,
-    etapasPorDefecto,
+    etapasPorDefectoOpciones,
     mensajePermisoLista,
     normalizarItem,
-    normalizarItems,
-    resolverOpcionesLista,
-    tienePermisoLista,
+    opcionesDesdeBody,
+    resolverOpciones,
     serializarItem,
     serializarLista,
+    sincronizarItemResponsables,
+    sincronizarItemsAlCambiarOpciones,
+    tienePermisoLista,
     validarNombreEtapa,
     validarPermisoLista,
     validarTipoLista
@@ -110,7 +112,14 @@ function descripcionPermiso(permiso) {
     return permiso === "editar" ? "puede editar la lista y sus ítems" : "solo puede agregar ítems";
 }
 
-/* ---------- Helpers para listas de evento con responsables ---------- */
+function parsearBooleanoQuery(valor, campo) {
+    if (valor === undefined || valor === "") return undefined;
+    if (valor === true || valor === "true") return true;
+    if (valor === false || valor === "false") return false;
+    throw new ServerError(`${campo} debe ser 'true' o 'false'`, 400);
+}
+
+/* ---------- Helpers para responsables de listas sueltas ---------- */
 
 /* Resuelve las entradas de responsables a documentos de ResponsableEvento.
    Cada entrada puede ser:
@@ -202,100 +211,154 @@ function armarRelacionesResponsables(responsables, relacionesPrevias = []) {
     });
 }
 
-/* Reglas de estado de un item de lista de evento:
-   - etapa_1 siempre queda completa: el item nace directamente en la etapa 2.
-   - Con responsables: etapa_2 es true solo cuando TODOS los responsables marcaron llevado.
-   - Sin responsables ("Sin asignar"): etapa_2 se maneja directamente sobre el item.
-   - Si se quitan todos los responsables de un item que tenia, se resetea su estado. */
-function sincronizarItemEvento(item, { responsablesCambiaron = false, habiaResponsables = false } = {}) {
-    item.etapa_1 = true;
-
+/* Aplica las reglas de estado a un item con responsables.
+   - Si tiene responsables, etapa_2 se deriva de que TODOS hayan marcado llevado.
+   - Si se quitaron todos los responsables, se resetea el check final. */
+function sincronizarItemConResponsables(item, opciones, { responsablesCambiaron = false, habiaResponsables = false, fecha = new Date() } = {}) {
     if (item.responsables.length > 0) {
-        const completo = item.responsables.every((relacion) => relacion.llevado);
-        item.etapa_2 = completo;
-
-        if (completo) {
-            const fechas = item.responsables
-                .map((relacion) => relacion.fecha_llevado)
-                .filter(Boolean)
-                .map((fecha) => new Date(fecha).getTime());
-            item.fecha_etapa_2 = fechas.length ? new Date(Math.max(...fechas)) : new Date();
-        } else {
-            item.fecha_etapa_2 = null;
-        }
+        sincronizarItemResponsables(item, { cargar: opciones.cargar, fecha });
     } else if (responsablesCambiaron && habiaResponsables) {
         item.etapa_2 = false;
         item.fecha_etapa_2 = null;
     }
 }
 
-/* Normaliza un item de lista de evento. Si no se envia el campo responsables,
-   interpreta el alta rapida "Nombre (agus, Sofi)" creando los responsables que no existan. */
-async function normalizarItemEvento(entrada, indice) {
-    const base = normalizarItem(entrada, indice);
-    let nombre = base.nombre;
-    let entradasResponsables;
-
-    if (entrada.responsables !== undefined) {
-        entradasResponsables = entrada.responsables;
-    } else {
-        const parseado = parsearItemConResponsables(nombre);
-        nombre = parseado.nombre;
-        entradasResponsables = parseado.responsables;
+function validarDirectoACargar(entrada, opciones) {
+    if (entrada.directo_a_cargar !== undefined && typeof entrada.directo_a_cargar !== "boolean") {
+        throw new ServerError("directo_a_cargar debe ser booleano", 400);
     }
 
-    const responsables = await resolverResponsables(entradasResponsables);
+    if (entrada.directo_a_cargar && !opciones.cargar) {
+        throw new ServerError("La opción de agregar directo a Cargar requiere la etapa de carga activa", 400);
+    }
+}
+
+/* Normaliza un item nuevo segun las opciones de la lista.
+   Si responsables esta activo y no se envia el campo responsables, interpreta
+   el alta rapida "Nombre (agus, Sofi)" creando los responsables que no existan. */
+async function normalizarItemNuevo(entrada, indice, opciones) {
+    validarDirectoACargar(entrada, opciones);
+
+    const base = normalizarItem(entrada, indice);
+    let nombre = base.nombre;
+    let relaciones = [];
+
+    if (opciones.responsables) {
+        let entradasResponsables;
+
+        if (entrada.responsables !== undefined) {
+            entradasResponsables = entrada.responsables;
+        } else {
+            const parseado = parsearItemConResponsables(nombre);
+            nombre = parseado.nombre;
+            entradasResponsables = parseado.responsables;
+        }
+
+        const responsables = await resolverResponsables(entradasResponsables);
+        relaciones = armarRelacionesResponsables(responsables);
+    }
+
+    const directo = Boolean(entrada.directo_a_cargar);
 
     return {
         ...base,
         nombre,
-        etapa_1: true,
+        etapa_1: directo,
         etapa_2: false,
         fecha_etapa_1: null,
         fecha_etapa_2: null,
-        responsables: armarRelacionesResponsables(responsables)
+        directo_a_cargar: directo,
+        responsables: relaciones
     };
+}
+
+/* Aplica un check directo sobre el item (sin responsables o con la opcion apagada).
+   - etapa_1 solo se usa si la etapa de carga esta activa.
+   - El check final es siempre etapa_2.
+   - Marcar etapa_2 con etapa de carga activa completa automaticamente etapa_1.
+   - Desmarcar etapa_1 desmarca etapa_2. */
+function aplicarCheckDirecto(item, { etapa, valor, opciones, ahora }) {
+    const numeroEtapa = etapa === undefined || etapa === null || etapa === "" ? 2 : Number(etapa);
+
+    if (![1, 2].includes(numeroEtapa)) {
+        throw new ServerError("etapa debe ser 1 o 2", 400);
+    }
+
+    if (numeroEtapa === 1) {
+        if (!opciones.cargar) {
+            throw new ServerError("La etapa de carga no está activa en esta lista", 400);
+        }
+
+        const nuevoValor = valor === undefined ? !item.etapa_1 : valor;
+
+        if (nuevoValor) {
+            if (!item.etapa_1) item.fecha_etapa_1 = ahora;
+            item.etapa_1 = true;
+        } else {
+            item.etapa_1 = false;
+            item.fecha_etapa_1 = null;
+            item.etapa_2 = false;
+            item.fecha_etapa_2 = null;
+        }
+
+        return;
+    }
+
+    const nuevoValor = valor === undefined ? !item.etapa_2 : valor;
+
+    if (nuevoValor) {
+        if (opciones.cargar && !item.etapa_1) {
+            item.etapa_1 = true;
+            item.fecha_etapa_1 = ahora;
+        }
+
+        if (!item.etapa_2) item.fecha_etapa_2 = ahora;
+        item.etapa_2 = true;
+    } else {
+        item.etapa_2 = false;
+        item.fecha_etapa_2 = null;
+    }
+}
+
+/* Marca/desmarca el paso previo de un item que tiene responsables.
+   El paso previo es por item (no por persona); el check final sigue dependiendo
+   de que todos los responsables lo marquen. */
+function aplicarCheckEtapa1ConResponsables(item, { valor, ahora }) {
+    const nuevoValor = valor === undefined ? !item.etapa_1 : valor;
+
+    if (nuevoValor) {
+        if (!item.etapa_1) item.fecha_etapa_1 = ahora;
+        item.etapa_1 = true;
+        sincronizarItemResponsables(item, { cargar: true, fecha: ahora });
+    } else {
+        item.etapa_1 = false;
+        item.fecha_etapa_1 = null;
+        item.etapa_2 = false;
+        item.fecha_etapa_2 = null;
+    }
 }
 
 class ListaController {
     async create(request, response) {
+        const body = request.body || {};
         const {
             titulo,
             descripcion,
-            tipo: tipoBody,
-            usar_segunda_etapa,
-            usar_responsables,
             nombre_etapa_1,
             nombre_etapa_2,
             items
-        } = request.body;
+        } = body;
 
         if (!validarStringRequerido(titulo)) {
             throw new ServerError("El campo titulo es requerido", 400);
         }
 
-        const tieneOpciones = typeof usar_segunda_etapa === "boolean" || typeof usar_responsables === "boolean";
-        const tipo = tieneOpciones
-            ? derivarTipoDesdeOpciones({
-                usar_segunda_etapa: typeof usar_segunda_etapa === "boolean" ? usar_segunda_etapa : true,
-                usar_responsables: Boolean(usar_responsables)
-            })
-            : (tipoBody || "general");
-
-        validarTipoLista(tipo);
-
-        const opcionesFinales = tieneOpciones
-            ? {
-                usar_segunda_etapa: typeof usar_segunda_etapa === "boolean" ? usar_segunda_etapa : true,
-                usar_responsables: Boolean(usar_responsables)
-            }
-            : resolverOpcionesLista({ tipo });
-
         if (descripcion !== undefined && typeof descripcion !== "string") {
             throw new ServerError("El campo descripcion debe ser texto", 400);
         }
 
-        const etapas = etapasPorDefecto(tipo);
+        const { opciones } = opcionesDesdeBody(body, OPCIONES_LISTA_DEFECTO);
+        const etapas = etapasPorDefectoOpciones(opciones);
 
         if (nombre_etapa_1 !== undefined) {
             etapas.nombre_etapa_1 = validarNombreEtapa(nombre_etapa_1, "nombre_etapa_1");
@@ -305,37 +368,28 @@ class ListaController {
             etapas.nombre_etapa_2 = validarNombreEtapa(nombre_etapa_2, "nombre_etapa_2");
         }
 
-        let itemsNormalizados;
+        let itemsNormalizados = [];
 
-        if (tipo === "evento" || opcionesFinales.usar_responsables) {
-            if (items === undefined) {
-                itemsNormalizados = [];
-            } else {
-                if (!Array.isArray(items)) {
-                    throw new ServerError("items debe ser un arreglo", 400);
-                }
-
-                itemsNormalizados = [];
-
-                for (let indice = 0; indice < items.length; indice++) {
-                    const entrada = items[indice];
-
-                    if (!entrada || typeof entrada !== "object" || Array.isArray(entrada)) {
-                        throw new ServerError(`El ítem ${indice + 1} no tiene un formato válido`, 400);
-                    }
-
-                    itemsNormalizados.push(await normalizarItemEvento(entrada, indice));
-                }
+        if (items !== undefined) {
+            if (!Array.isArray(items)) {
+                throw new ServerError("items debe ser un arreglo", 400);
             }
-        } else {
-            itemsNormalizados = items === undefined ? [] : normalizarItems(items);
+
+            for (let indice = 0; indice < items.length; indice++) {
+                const entrada = items[indice];
+
+                if (!entrada || typeof entrada !== "object" || Array.isArray(entrada)) {
+                    throw new ServerError(`El ítem ${indice + 1} no tiene un formato válido`, 400);
+                }
+
+                itemsNormalizados.push(await normalizarItemNuevo(entrada, indice, opciones));
+            }
         }
 
         const lista = await crearLista({
             titulo: titulo.trim(),
             descripcion: typeof descripcion === "string" ? descripcion.trim() : "",
-            tipo,
-            ...opcionesFinales,
+            opciones,
             ...etapas,
             items: itemsNormalizados,
             fk_id_creador: request.user.id
@@ -351,7 +405,7 @@ class ListaController {
     }
 
     async getAll(request, response) {
-        const { tipo, buscar, estado } = request.query;
+        const { tipo, buscar, estado, cargar, responsables } = request.query;
 
         if (tipo !== undefined && tipo !== "") {
             validarTipoLista(tipo);
@@ -361,12 +415,26 @@ class ListaController {
             throw new ServerError("estado debe ser 'pendiente', 'en_proceso' o 'completada'", 400);
         }
 
+        const filtroCargar = parsearBooleanoQuery(cargar, "cargar");
+        const filtroResponsables = parsearBooleanoQuery(responsables, "responsables");
+
         let todasListas = await obtenerListasPorUsuario(request.user.id);
         const total_sin_filtro = todasListas.length;
         let listas = todasListas;
 
         if (tipo) {
-            listas = listas.filter((lista) => lista.tipo === tipo);
+            listas = listas.filter((lista) => {
+                const opciones = resolverOpciones(lista);
+                return derivarTipoDesdeOpciones(opciones) === tipo;
+            });
+        }
+
+        if (filtroCargar !== undefined) {
+            listas = listas.filter((lista) => resolverOpciones(lista).cargar === filtroCargar);
+        }
+
+        if (filtroResponsables !== undefined) {
+            listas = listas.filter((lista) => resolverOpciones(lista).responsables === filtroResponsables);
         }
 
         if (validarStringRequerido(buscar)) {
@@ -381,9 +449,7 @@ class ListaController {
 
         if (estado) {
             listasSerializadas = listasSerializadas.filter((lista) => {
-                const esEvento = lista.tipo === "evento";
-                /* En listas normales el avance de la vista "Comprar" no cuenta los ítems cargados directo. */
-                const hechos = esEvento ? lista.resumen.etapa_2_completos : lista.resumen.comprados;
+                const hechos = lista.resumen.etapa_2_completos;
 
                 if (estado === "pendiente") return hechos === 0;
                 if (estado === "completada") return lista.resumen.completada;
@@ -414,24 +480,20 @@ class ListaController {
     }
 
     /* Segunda instancia: items ya completados en la etapa 1, separados entre los que faltan cargar y los ya cargados.
-       En listas de evento los items se devuelven con sus responsables normalizados. */
+       Si la lista no tiene etapa de carga, todos los items pendientes del check final se devuelven como para cargar. */
     async getParaCargar(request, response) {
         const { lista } = await obtenerListaConAcceso(request.params.lista_id, request.user.id, "ver");
-        const esEvento = lista.tipo === "evento";
-        const listaParaLeer = esEvento ? await obtenerListaPobladaPorId(lista._id) : lista;
-        const mapearItem = (item) => (
-            esEvento
-                ? serializarItem(item)
-                : (typeof item.toObject === "function" ? item.toObject() : { ...item })
-        );
+        const opciones = resolverOpciones(lista);
+        const listaParaLeer = await obtenerListaPobladaPorId(lista._id);
+        const items = listaParaLeer.items || [];
 
-        const itemsParaCargar = listaParaLeer.items
-            .filter((item) => item.etapa_1 && !item.etapa_2)
-            .map(mapearItem);
+        const itemsParaCargar = items
+            .filter((item) => (opciones.cargar ? item.etapa_1 && !item.etapa_2 : !item.etapa_2))
+            .map(serializarItem);
 
-        const itemsCargados = listaParaLeer.items
+        const itemsCargados = items
             .filter((item) => item.etapa_2)
-            .map(mapearItem);
+            .map(serializarItem);
 
         return response.status(200).json({
             ok: true,
@@ -441,57 +503,68 @@ class ListaController {
                 titulo: lista.titulo,
                 nombre_etapa_1: lista.nombre_etapa_1,
                 nombre_etapa_2: lista.nombre_etapa_2,
+                opciones,
                 items_para_cargar: itemsParaCargar,
                 items_cargados: itemsCargados,
-                resumen: calcularResumenLista(lista)
+                resumen: calcularResumenLista({ ...listaParaLeer, opciones })
             }
         });
     }
 
     async update(request, response) {
         const { lista } = await obtenerListaConAcceso(request.params.lista_id, request.user.id, "editar");
-        const { titulo, descripcion, tipo, nombre_etapa_1, nombre_etapa_2 } = request.body;
-        const datos = {};
+        const body = request.body || {};
+        const { titulo, descripcion, nombre_etapa_1, nombre_etapa_2 } = body;
+        const opcionesAnteriores = resolverOpciones(lista);
+        const bodyParaOpciones = { ...body };
+
+        /* Compatibilidad con el formulario anterior: si manda el mismo `tipo` que ya
+           se deriva de las opciones actuales, no debe pisar una combinacion guardada. */
+        if (bodyParaOpciones.tipo !== undefined && bodyParaOpciones.tipo === derivarTipoDesdeOpciones(opcionesAnteriores)) {
+            delete bodyParaOpciones.tipo;
+        }
+
+        const { opciones: opcionesNuevas, huboCambios: huboCambiosOpciones } = opcionesDesdeBody(bodyParaOpciones, opcionesAnteriores);
+        let huboCambios = false;
 
         if (titulo !== undefined) {
             if (!validarStringRequerido(titulo)) {
                 throw new ServerError("El campo titulo no puede estar vacío", 400);
             }
-            datos.titulo = titulo.trim();
+            lista.titulo = titulo.trim();
+            huboCambios = true;
         }
 
         if (descripcion !== undefined) {
             if (typeof descripcion !== "string") {
                 throw new ServerError("El campo descripcion debe ser texto", 400);
             }
-            datos.descripcion = descripcion.trim();
+            lista.descripcion = descripcion.trim();
+            huboCambios = true;
         }
 
-        if (tipo !== undefined) {
-            validarTipoLista(tipo);
-
-            if ((lista.tipo === "evento") !== (tipo === "evento")) {
-                throw new ServerError("No se puede convertir una lista normal en lista de evento ni viceversa", 400);
-            }
-
-            datos.tipo = tipo;
+        if (huboCambiosOpciones) {
+            lista.opciones = opcionesNuevas;
+            sincronizarItemsAlCambiarOpciones(lista.items, opcionesAnteriores, opcionesNuevas);
+            huboCambios = true;
         }
 
         if (nombre_etapa_1 !== undefined) {
-            datos.nombre_etapa_1 = validarNombreEtapa(nombre_etapa_1, "nombre_etapa_1");
+            lista.nombre_etapa_1 = validarNombreEtapa(nombre_etapa_1, "nombre_etapa_1");
+            huboCambios = true;
         }
 
         if (nombre_etapa_2 !== undefined) {
-            datos.nombre_etapa_2 = validarNombreEtapa(nombre_etapa_2, "nombre_etapa_2");
+            lista.nombre_etapa_2 = validarNombreEtapa(nombre_etapa_2, "nombre_etapa_2");
+            huboCambios = true;
         }
 
-        if (Object.keys(datos).length === 0) {
+        if (!huboCambios) {
             throw new ServerError("No se envió ningún campo para actualizar", 400);
         }
 
-        datos.fecha_actualizacion = new Date();
-
-        await actualizarListaPorId(lista._id, datos);
+        lista.fecha_actualizacion = new Date();
+        await guardarLista(lista);
 
         return response.status(200).json({
             ok: true,
@@ -515,34 +588,13 @@ class ListaController {
     async addItem(request, response) {
         const { lista } = await obtenerListaConAcceso(request.params.lista_id, request.user.id, "agregar");
         const body = request.body || {};
-        const { directo_a_cargar } = body;
-        let itemNormalizado;
+        const opciones = resolverOpciones(lista);
 
-        if (directo_a_cargar !== undefined && typeof directo_a_cargar !== "boolean") {
-            throw new ServerError("directo_a_cargar debe ser booleano", 400);
+        if (!opciones.responsables && body.responsables !== undefined) {
+            throw new ServerError("Los responsables solo se pueden asignar si la opción de responsables está activa", 400);
         }
 
-        if (lista.tipo === "evento") {
-            if (directo_a_cargar) {
-                throw new ServerError("En las listas de evento todos los ítems van directo al checklist", 400);
-            }
-            itemNormalizado = await normalizarItemEvento(body, 0);
-        } else {
-            if (body.responsables !== undefined) {
-                throw new ServerError("Los responsables solo se pueden asignar en listas de evento", 400);
-            }
-            itemNormalizado = normalizarItem(body, 0);
-
-            /* Ítem que ya está en casa: nace en la vista "Cargar" como pendiente,
-               sin pasar por "Comprar"/"Preparar". */
-            if (directo_a_cargar) {
-                itemNormalizado.etapa_1 = true;
-                itemNormalizado.etapa_2 = false;
-                itemNormalizado.fecha_etapa_1 = null;
-                itemNormalizado.fecha_etapa_2 = null;
-                itemNormalizado.directo_a_cargar = true;
-            }
-        }
+        const itemNormalizado = await normalizarItemNuevo(body, 0, opciones);
 
         lista.items.push(itemNormalizado);
         lista.fecha_actualizacion = new Date();
@@ -570,11 +622,11 @@ class ListaController {
         const item = buscarItemEnLista(lista, request.params.item_id);
         const body = request.body || {};
         const { nombre, cantidad, notas, responsables } = body;
-        const esEvento = lista.tipo === "evento";
+        const opciones = resolverOpciones(lista);
         let huboCambios = false;
 
-        if (!esEvento && responsables !== undefined) {
-            throw new ServerError("Los responsables solo se pueden asignar en listas de evento", 400);
+        if (!opciones.responsables && responsables !== undefined) {
+            throw new ServerError("Los responsables solo se pueden asignar si la opción de responsables está activa", 400);
         }
 
         if (nombre !== undefined) {
@@ -605,7 +657,7 @@ class ListaController {
         let responsablesCambiaron = false;
         let habiaResponsables = false;
 
-        if (esEvento && responsables !== undefined) {
+        if (opciones.responsables && responsables !== undefined) {
             habiaResponsables = item.responsables.length > 0;
             const relacionesPrevias = [...item.responsables];
             const responsablesDocs = await resolverResponsables(responsables);
@@ -618,8 +670,8 @@ class ListaController {
             throw new ServerError("No se envió ningún campo para actualizar", 400);
         }
 
-        if (esEvento) {
-            sincronizarItemEvento(item, { responsablesCambiaron, habiaResponsables });
+        if (opciones.responsables) {
+            sincronizarItemConResponsables(item, opciones, { responsablesCambiaron, habiaResponsables });
         }
 
         lista.fecha_actualizacion = new Date();
@@ -658,114 +710,78 @@ class ListaController {
         });
     }
 
-    /* Marca o desmarca un item.
-       Listas normales (etapa 1 o 2):
-       - Si se completa la etapa 2 sin la etapa 1, se completa automaticamente la etapa 1.
-       - Si se desmarca la etapa 1, tambien se desmarca la etapa 2.
-       Listas de evento (tildado por persona):
-       - body: { responsable_id, valor? } marca el llevado de ese responsable.
-       - Si el item no tiene responsables ("Sin asignar"), body: { valor? } marca el item. */
+    /* Marca o desmarca un item segun las opciones activas:
+       - etapa_2 es siempre el check final; etapa_1 solo existe si la etapa de carga esta activa.
+       - Con responsables: el check final se marca por persona (responsable_id) y se completa
+         cuando TODOS los responsables marcaron. El paso previo (si la carga esta activa) se marca por item.
+       - Sin responsables (o con la opcion apagada): el item se marca directo en etapa_2.
+       - Marcar el check final con etapa de carga activa completa automaticamente etapa_1.
+       - Desmarcar etapa_1 tambien desmarca etapa_2. */
     async checkItem(request, response) {
         const { lista } = await obtenerListaConAcceso(request.params.lista_id, request.user.id, "editar");
         const item = buscarItemEnLista(lista, request.params.item_id);
         const { etapa, valor, responsable_id } = request.body || {};
         const ahora = new Date();
+        const opciones = resolverOpciones(lista);
+        const hayResponsableId = responsable_id !== undefined && responsable_id !== null && responsable_id !== "";
 
         if (valor !== undefined && typeof valor !== "boolean") {
             throw new ServerError("valor debe ser booleano", 400);
         }
 
-        if (lista.tipo === "evento") {
-            if (item.responsables.length === 0) {
-                if (responsable_id !== undefined && responsable_id !== null && responsable_id !== "") {
+        if (opciones.responsables) {
+            if (item.responsables.length > 0) {
+                if (hayResponsableId) {
+                    if (!validarStringRequerido(responsable_id) || !esObjectIdValido(String(responsable_id))) {
+                        throw new ServerError("Indicá un responsable válido para marcar el ítem", 400);
+                    }
+
+                    const relacion = item.responsables.find(
+                        (registro) => String(registro.fk_id_responsable?._id ?? registro.fk_id_responsable) === String(responsable_id)
+                    );
+
+                    if (!relacion) {
+                        throw new ServerError("El responsable indicado no está asignado a este ítem", 404);
+                    }
+
+                    const nuevoValor = valor === undefined ? !relacion.llevado : valor;
+                    relacion.llevado = nuevoValor;
+
+                    if (nuevoValor) {
+                        if (!relacion.fecha_llevado) relacion.fecha_llevado = ahora;
+                    } else {
+                        relacion.fecha_llevado = null;
+                    }
+
+                    sincronizarItemResponsables(item, { cargar: opciones.cargar, fecha: ahora });
+                } else if (Number(etapa) === 1) {
+                    if (!opciones.cargar) {
+                        throw new ServerError("La etapa de carga no está activa en esta lista", 400);
+                    }
+
+                    aplicarCheckEtapa1ConResponsables(item, { valor, ahora });
+                } else {
+                    throw new ServerError("Indicá un responsable válido para marcar el ítem", 400);
+                }
+            } else {
+                if (hayResponsableId) {
                     throw new ServerError("El ítem no tiene responsables asignados", 400);
                 }
 
-                const nuevoValor = valor === undefined ? !item.etapa_2 : valor;
-                item.etapa_2 = nuevoValor;
-                item.fecha_etapa_2 = nuevoValor ? (item.fecha_etapa_2 || ahora) : null;
-            } else {
-                if (!validarStringRequerido(responsable_id) || !esObjectIdValido(String(responsable_id))) {
-                    throw new ServerError("Indicá un responsable válido para marcar el ítem", 400);
-                }
-
-                const relacion = item.responsables.find(
-                    (registro) => String(registro.fk_id_responsable?._id ?? registro.fk_id_responsable) === String(responsable_id)
-                );
-
-                if (!relacion) {
-                    throw new ServerError("El responsable indicado no está asignado a este ítem", 404);
-                }
-
-                const nuevoValor = valor === undefined ? !relacion.llevado : valor;
-                relacion.llevado = nuevoValor;
-
-                if (nuevoValor) {
-                    if (!relacion.fecha_llevado) relacion.fecha_llevado = ahora;
-                } else {
-                    relacion.fecha_llevado = null;
-                }
-
-                sincronizarItemEvento(item);
-            }
-
-            lista.fecha_actualizacion = ahora;
-            await guardarLista(lista);
-
-            const { lista: listaSerializada, item: itemSerializado } = await respuestaListaEItem(
-                lista._id,
-                item._id,
-                request.user.id
-            );
-
-            return response.status(200).json({
-                ok: true,
-                message: "Estado del ítem actualizado",
-                data: {
-                    lista: listaSerializada,
-                    item: itemSerializado
-                }
-            });
-        }
-
-        const numeroEtapa = Number(etapa);
-
-        if (![1, 2].includes(numeroEtapa)) {
-            throw new ServerError("etapa debe ser 1 o 2", 400);
-        }
-
-        if (numeroEtapa === 1) {
-            const nuevoValor = valor === undefined ? !item.etapa_1 : valor;
-
-            if (nuevoValor) {
-                if (!item.etapa_1) item.fecha_etapa_1 = ahora;
-                item.etapa_1 = true;
-            } else {
-                item.etapa_1 = false;
-                item.fecha_etapa_1 = null;
-                item.etapa_2 = false;
-                item.fecha_etapa_2 = null;
+                aplicarCheckDirecto(item, { etapa, valor, opciones, ahora });
             }
         } else {
-            const nuevoValor = valor === undefined ? !item.etapa_2 : valor;
-
-            if (nuevoValor) {
-                if (!item.etapa_1) {
-                    item.etapa_1 = true;
-                    item.fecha_etapa_1 = ahora;
-                }
-                if (!item.etapa_2) item.fecha_etapa_2 = ahora;
-                item.etapa_2 = true;
-            } else {
-                item.etapa_2 = false;
-                item.fecha_etapa_2 = null;
+            if (hayResponsableId) {
+                throw new ServerError("Los responsables no están activos en esta lista", 400);
             }
+
+            aplicarCheckDirecto(item, { etapa, valor, opciones, ahora });
         }
 
         lista.fecha_actualizacion = ahora;
         await guardarLista(lista);
 
-        const { lista: listaSerializada } = await respuestaListaEItem(
+        const { lista: listaSerializada, item: itemSerializado } = await respuestaListaEItem(
             lista._id,
             item._id,
             request.user.id
@@ -776,7 +792,7 @@ class ListaController {
             message: "Estado del ítem actualizado",
             data: {
                 lista: listaSerializada,
-                item: serializarItem(item)
+                item: itemSerializado
             }
         });
     }
@@ -784,32 +800,24 @@ class ListaController {
     /* Botón "Reutilizar": desmarca todos los items y conserva items y cantidades.
        Los items agregados directo a "Cargar" (ej: la carpa) no vuelven a "Comprar":
        quedan pendientes de cargar en la vista "Cargar".
-       En listas de evento tambien desmarca el llevado de cada responsable. */
+       Tambien desmarca el llevado de cada responsable. */
     async reiniciar(request, response) {
         const { lista } = await obtenerListaConAcceso(request.params.lista_id, request.user.id, "editar");
+        const opciones = resolverOpciones(lista);
 
-        if (lista.tipo === "evento") {
-            lista.items.forEach((item) => {
-                item.etapa_1 = true;
-                item.etapa_2 = false;
-                item.fecha_etapa_1 = null;
-                item.fecha_etapa_2 = null;
-                (item.responsables || []).forEach((relacion) => {
-                    relacion.llevado = false;
-                    relacion.fecha_llevado = null;
-                });
-            });
-        } else {
-            lista.items.forEach((item) => {
-                item.etapa_2 = false;
-                item.fecha_etapa_2 = null;
+        lista.items.forEach((item) => {
+            item.etapa_2 = false;
+            item.fecha_etapa_2 = null;
+            /* La etapa previa solo se conserva activa para items directos a Cargar
+               cuando la opcion de carga esta activa. */
+            item.etapa_1 = opciones.cargar && Boolean(item.directo_a_cargar);
+            item.fecha_etapa_1 = null;
 
-                if (!item.directo_a_cargar) {
-                    item.etapa_1 = false;
-                    item.fecha_etapa_1 = null;
-                }
+            (item.responsables || []).forEach((relacion) => {
+                relacion.llevado = false;
+                relacion.fecha_llevado = null;
             });
-        }
+        });
 
         lista.fecha_actualizacion = new Date();
         await guardarLista(lista);
@@ -825,20 +833,23 @@ class ListaController {
 
     /* Opción "Cargar de nuevo": desmarca solo la etapa 2 (Cargado) para volver a
        controlar que no quede nada al volver del camping. No toca "Comprar"/"Preparar".
-       En listas de evento desmarca el llevado de cada responsable. */
+       Tambien desmarca el llevado de cada responsable. */
     async cargarDeNuevo(request, response) {
         const { lista } = await obtenerListaConAcceso(request.params.lista_id, request.user.id, "editar");
+        const opciones = resolverOpciones(lista);
+
+        if (!opciones.cargar) {
+            throw new ServerError("La etapa de carga no está activa en esta lista", 400);
+        }
 
         lista.items.forEach((item) => {
             item.etapa_2 = false;
             item.fecha_etapa_2 = null;
 
-            if (lista.tipo === "evento") {
-                (item.responsables || []).forEach((relacion) => {
-                    relacion.llevado = false;
-                    relacion.fecha_llevado = null;
-                });
-            }
+            (item.responsables || []).forEach((relacion) => {
+                relacion.llevado = false;
+                relacion.fecha_llevado = null;
+            });
         });
 
         lista.fecha_actualizacion = new Date();

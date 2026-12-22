@@ -15,6 +15,7 @@ import {
     retirarSugerencia
 } from '../../services/plantillaService'
 import { formatearFechaHora } from '../../utils/formato'
+import { resolverOpcionesLista } from '../../utils/opcionesLista'
 import './PlantillaDetalleScreen.css'
 
 function itemsParaFormulario(items) {
@@ -92,7 +93,14 @@ export default function PlantillaDetalleScreen() {
     const [usando, setUsando] = useState(false)
 
     const [editando, setEditando] = useState(false)
-    const [formEdicion, setFormEdicion] = useState({ titulo: '', descripcion: '', items: [] })
+    const [formEdicion, setFormEdicion] = useState({
+        titulo: '',
+        descripcion: '',
+        opciones: { cargar: false, responsables: false },
+        nombre_etapa_1: 'Listo',
+        nombre_etapa_2: 'Listo',
+        items: []
+    })
     const [errorEdicion, setErrorEdicion] = useState('')
     const [guardandoEdicion, setGuardandoEdicion] = useState(false)
 
@@ -176,6 +184,19 @@ export default function PlantillaDetalleScreen() {
 
     const idCreador = plantilla.fk_id_creador?._id ?? plantilla.fk_id_creador
     const esCreador = Boolean(user && String(idCreador) === String(user.id))
+    const opciones = resolverOpcionesLista(plantilla)
+    const etiquetaOpciones = opciones.cargar && opciones.responsables
+        ? 'Carga + responsables'
+        : opciones.cargar
+            ? 'Con etapa de carga'
+            : opciones.responsables
+                ? 'Con responsables'
+                : 'Checklist simple'
+    const claseBadgeOpciones = opciones.responsables
+        ? 'badge-evento'
+        : opciones.cargar
+            ? 'badge-primary'
+            : 'badge-info'
     const sugerenciasPendientes = sugerencias.filter((sugerencia) => sugerencia.estado === 'pendiente')
 
     async function handleUsarPlantilla() {
@@ -200,10 +221,30 @@ export default function PlantillaDetalleScreen() {
         setFormEdicion({
             titulo: plantilla.titulo,
             descripcion: plantilla.descripcion || '',
+            opciones: resolverOpcionesLista(plantilla),
+            nombre_etapa_1: plantilla.nombre_etapa_1 || 'Listo',
+            nombre_etapa_2: plantilla.nombre_etapa_2 || 'Listo',
             items: itemsParaFormulario(plantilla.items)
         })
         setErrorEdicion('')
         setEditando(true)
+    }
+
+    function toggleOpcionEdicion(campo) {
+        setFormEdicion((actual) => {
+            const opciones = { ...actual.opciones, [campo]: !actual.opciones[campo] }
+            let nombre_etapa_2 = actual.nombre_etapa_2
+
+            if (campo === 'cargar') {
+                if (opciones.cargar && actual.nombre_etapa_1 === actual.nombre_etapa_2) {
+                    nombre_etapa_2 = 'Cargado'
+                } else if (!opciones.cargar && actual.nombre_etapa_2 === 'Cargado') {
+                    nombre_etapa_2 = 'Listo'
+                }
+            }
+
+            return { ...actual, opciones, nombre_etapa_2 }
+        })
     }
 
     async function handleGuardarEdicion(event) {
@@ -215,6 +256,16 @@ export default function PlantillaDetalleScreen() {
             return
         }
 
+        if (!formEdicion.nombre_etapa_2.trim()) {
+            setErrorEdicion('El nombre del estado final no puede estar vacío')
+            return
+        }
+
+        if (formEdicion.opciones.cargar && !formEdicion.nombre_etapa_1.trim()) {
+            setErrorEdicion('El nombre de la etapa previa no puede estar vacío')
+            return
+        }
+
         const { items, error: errorItems } = validarItemsFormulario(formEdicion.items)
 
         if (errorItems) {
@@ -222,12 +273,20 @@ export default function PlantillaDetalleScreen() {
             return
         }
 
-        setGuardandoEdicion(true)
-        const data = await actualizarPlantilla(plantillaId, {
+        const datos = {
             titulo: formEdicion.titulo,
             descripcion: formEdicion.descripcion,
+            opciones: formEdicion.opciones,
+            nombre_etapa_2: formEdicion.nombre_etapa_2,
             items
-        })
+        }
+
+        if (formEdicion.opciones.cargar) {
+            datos.nombre_etapa_1 = formEdicion.nombre_etapa_1
+        }
+
+        setGuardandoEdicion(true)
+        const data = await actualizarPlantilla(plantillaId, datos)
         setGuardandoEdicion(false)
 
         if (!data.ok) {
@@ -531,8 +590,8 @@ export default function PlantillaDetalleScreen() {
                 <div className="page-header">
                     <div>
                         <div className="row" style={{ gap: 6, marginBottom: 6 }}>
-                            <span className={`badge ${plantilla.tipo === 'compra' ? 'badge-primary' : 'badge-info'}`}>
-                                {plantilla.tipo === 'compra' ? 'Plantilla de compra' : 'Plantilla general'}
+                            <span className={`badge ${claseBadgeOpciones}`}>
+                                {etiquetaOpciones}
                             </span>
                             {esCreador && <span className="badge badge-success">Sos el creador</span>}
                         </div>
@@ -603,6 +662,52 @@ export default function PlantillaDetalleScreen() {
                                     onChange={(event) => setFormEdicion({ ...formEdicion, descripcion: event.target.value })}
                                 />
                             </div>
+                            <div className="field field-full">
+                                <span className="field-label">Opciones</span>
+                                <div className="row" style={{ gap: 16, flexWrap: 'wrap', marginTop: 6 }}>
+                                    <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={formEdicion.opciones.cargar}
+                                            onChange={() => toggleOpcionEdicion('cargar')}
+                                        />
+                                        Etapa de carga previa
+                                    </label>
+                                    <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={formEdicion.opciones.responsables}
+                                            onChange={() => toggleOpcionEdicion('responsables')}
+                                        />
+                                        Responsables por ítem
+                                    </label>
+                                </div>
+                                <span className="tiny muted">
+                                    Al desactivar una opción se ocultan sus datos, pero no se borran.
+                                </span>
+                            </div>
+                            {formEdicion.opciones.cargar && (
+                                <div className="field">
+                                    <label htmlFor="edicion-etapa1">Nombre de la etapa previa</label>
+                                    <input
+                                        className="input"
+                                        id="edicion-etapa1"
+                                        value={formEdicion.nombre_etapa_1}
+                                        onChange={(event) => setFormEdicion({ ...formEdicion, nombre_etapa_1: event.target.value })}
+                                    />
+                                </div>
+                            )}
+                            <div className="field">
+                                <label htmlFor="edicion-etapa2">
+                                    {formEdicion.opciones.cargar ? 'Nombre de la etapa final' : 'Nombre del estado'}
+                                </label>
+                                <input
+                                    className="input"
+                                    id="edicion-etapa2"
+                                    value={formEdicion.nombre_etapa_2}
+                                    onChange={(event) => setFormEdicion({ ...formEdicion, nombre_etapa_2: event.target.value })}
+                                />
+                            </div>
                         </div>
 
                         <div className="mt-16">
@@ -626,7 +731,9 @@ export default function PlantillaDetalleScreen() {
                         <div className="row row-between mb-12">
                             <h2 className="card-title mb-0" style={{ margin: 0 }}>Contenido de la plantilla</h2>
                             <span className="small muted">
-                                Etapas al usarla: {plantilla.nombre_etapa_1} → {plantilla.nombre_etapa_2}
+                                {opciones.cargar
+                                    ? `Etapas al usarla: ${plantilla.nombre_etapa_1} → ${plantilla.nombre_etapa_2}`
+                                    : `Checklist al usarla: ${plantilla.nombre_etapa_2}`}
                             </span>
                         </div>
 

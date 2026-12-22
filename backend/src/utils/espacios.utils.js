@@ -24,20 +24,17 @@ export const SUGERENCIAS_POR_TIPO = Object.freeze({
             {
                 titulo: "Comida y bebida",
                 descripcion: "Cosas para comprar antes o durante el viaje",
-                usar_segunda_etapa: true,
-                usar_responsables: false
+                opciones: { cargar: true, responsables: false }
             },
             {
                 titulo: "Equipaje y equipo",
                 descripcion: "Ropa, cargadores, equipo de camping",
-                usar_segunda_etapa: false,
-                usar_responsables: true
+                opciones: { cargar: false, responsables: true }
             },
             {
                 titulo: "Documentos",
                 descripcion: "DNI, pasajes, reservas, seguro",
-                usar_segunda_etapa: false,
-                usar_responsables: false
+                opciones: { cargar: false, responsables: false }
             }
         ]
     },
@@ -56,14 +53,12 @@ export const SUGERENCIAS_POR_TIPO = Object.freeze({
             {
                 titulo: "Qué trae cada uno",
                 descripcion: "Coordiná responsables para no repetir",
-                usar_segunda_etapa: false,
-                usar_responsables: true
+                opciones: { cargar: false, responsables: true }
             },
             {
                 titulo: "Compras del evento",
                 descripcion: "Lo que hay que pasar a comprar",
-                usar_segunda_etapa: true,
-                usar_responsables: false
+                opciones: { cargar: true, responsables: false }
             }
         ]
     },
@@ -85,14 +80,12 @@ export const SUGERENCIAS_POR_TIPO = Object.freeze({
             {
                 titulo: "Compras de la casa",
                 descripcion: "Lo que falta en la alacena o limpieza",
-                usar_segunda_etapa: true,
-                usar_responsables: false
+                opciones: { cargar: true, responsables: false }
             },
             {
                 titulo: "Tareas del hogar",
                 descripcion: "Pendientes y responsables",
-                usar_segunda_etapa: false,
-                usar_responsables: true
+                opciones: { cargar: false, responsables: true }
             }
         ]
     },
@@ -109,8 +102,7 @@ export const SUGERENCIAS_POR_TIPO = Object.freeze({
             {
                 titulo: "Lista de compras",
                 descripcion: "Comprá primero y confirmá carga después",
-                usar_segunda_etapa: true,
-                usar_responsables: false
+                opciones: { cargar: true, responsables: false }
             }
         ]
     },
@@ -128,8 +120,7 @@ export const SUGERENCIAS_POR_TIPO = Object.freeze({
             {
                 titulo: "Pendientes",
                 descripcion: "Checklist general del espacio",
-                usar_segunda_etapa: false,
-                usar_responsables: true
+                opciones: { cargar: false, responsables: true }
             }
         ]
     }

@@ -1,9 +1,16 @@
 import ServerError from "./serverError.utils.js";
 import { validarStringRequerido } from "./validations.utils.js";
 
+/* Tipos legacy: se conservan solo para leer documentos viejos y para
+   compatibilidad de la API mientras termina la migracion al modelo unificado. */
 export const TIPOS_LISTA = ["compra", "general", "evento"];
 export const TIPOS_PLANTILLA = ["compra", "general", "evento"];
 export const PERMISOS_LISTA = ["editar", "agregar"];
+
+export const OPCIONES_LISTA_DEFECTO = Object.freeze({
+    cargar: false,
+    responsables: false
+});
 
 export function validarTipoLista(tipo) {
     if (!TIPOS_LISTA.includes(tipo)) {
@@ -23,24 +30,139 @@ export function validarPermisoLista(permiso) {
     }
 }
 
-/* Resuelve las dos opciones simples respetando listas legacy */
-export function resolverOpcionesLista(lista) {
-    const esLegacyEvento = lista?.tipo === "evento";
-    const usar_segunda_etapa = typeof lista?.usar_segunda_etapa === "boolean"
-        ? lista.usar_segunda_etapa
-        : !esLegacyEvento;
-    const usar_responsables = typeof lista?.usar_responsables === "boolean"
-        ? lista.usar_responsables
-        : esLegacyEvento;
+/* Opciones canonicas de una lista/plantilla.
+   - Si el documento ya tiene `opciones`, se usan esas.
+   - Si viene de la migracion intermedia con `usar_segunda_etapa`/`usar_responsables`,
+     se respetan esos booleanos.
+   - Si es un documento legacy solo con `tipo`:
+       evento -> responsables (sin etapa de carga)
+       compra/general -> etapa de carga
+   - Si no hay ninguno, el defecto es un checklist simple. */
+export function resolverOpciones(lista) {
+    const opciones = lista?.opciones;
 
-    return { usar_segunda_etapa, usar_responsables };
+    if (opciones && typeof opciones === "object" && !Array.isArray(opciones)) {
+        const tieneCargar = typeof opciones.cargar === "boolean";
+        const tieneResponsables = typeof opciones.responsables === "boolean";
+
+        if (tieneCargar || tieneResponsables) {
+            return {
+                cargar: tieneCargar ? opciones.cargar : false,
+                responsables: tieneResponsables ? opciones.responsables : false
+            };
+        }
+    }
+
+    const tieneUsarSegundaEtapa = typeof lista?.usar_segunda_etapa === "boolean";
+    const tieneUsarResponsables = typeof lista?.usar_responsables === "boolean";
+
+    if (tieneUsarSegundaEtapa || tieneUsarResponsables) {
+        return {
+            cargar: tieneUsarSegundaEtapa ? lista.usar_segunda_etapa : true,
+            responsables: tieneUsarResponsables ? lista.usar_responsables : false
+        };
+    }
+
+    if (lista?.tipo === "evento") {
+        return { cargar: false, responsables: true };
+    }
+
+    if (lista?.tipo === "compra" || lista?.tipo === "general") {
+        return { cargar: true, responsables: false };
+    }
+
+    return { ...OPCIONES_LISTA_DEFECTO };
 }
 
-/* Mapea las dos opciones simples al campo `tipo` legacy para mantener compatibilidad */
-export function derivarTipoDesdeOpciones({ usar_segunda_etapa = true, usar_responsables = false }) {
-    if (usar_responsables && !usar_segunda_etapa) return "evento";
-    if (usar_segunda_etapa) return "compra";
+/* Compatibilidad con el contrato anterior de las utilidades. */
+export function resolverOpcionesLista(lista) {
+    const { cargar, responsables } = resolverOpciones(lista);
+    return {
+        usar_segunda_etapa: cargar,
+        usar_responsables: responsables
+    };
+}
+
+/* Mapea las dos opciones al campo `tipo` legacy. Solo se usa por compatibilidad. */
+export function derivarTipoDesdeOpciones({
+    usar_segunda_etapa,
+    usar_responsables,
+    cargar,
+    responsables
+} = {}) {
+    const usaCarga = typeof cargar === "boolean" ? cargar : Boolean(usar_segunda_etapa);
+    const usaResponsables = typeof responsables === "boolean" ? responsables : Boolean(usar_responsables);
+
+    if (usaResponsables && !usaCarga) return "evento";
+    if (usaCarga) return "compra";
     return "general";
+}
+
+export function normalizarOpciones(entrada) {
+    if (entrada === undefined) return {};
+
+    if (!entrada || typeof entrada !== "object" || Array.isArray(entrada)) {
+        throw new ServerError("El campo opciones debe ser un objeto con cargar y responsables", 400);
+    }
+
+    const resultado = {};
+
+    if (entrada.cargar !== undefined) {
+        if (typeof entrada.cargar !== "boolean") {
+            throw new ServerError("opciones.cargar debe ser booleano", 400);
+        }
+        resultado.cargar = entrada.cargar;
+    }
+
+    if (entrada.responsables !== undefined) {
+        if (typeof entrada.responsables !== "boolean") {
+            throw new ServerError("opciones.responsables debe ser booleano", 400);
+        }
+        resultado.responsables = entrada.responsables;
+    }
+
+    return resultado;
+}
+
+/* Lee las opciones de un body aceptando el contrato nuevo y, durante la
+   transicion, los campos legacy. Devuelve { opciones, huboCambios }. */
+export function opcionesDesdeBody(body = {}, actual = OPCIONES_LISTA_DEFECTO) {
+    const resultado = {
+        cargar: Boolean(actual?.cargar),
+        responsables: Boolean(actual?.responsables)
+    };
+    let huboCambios = false;
+
+    if (body.opciones !== undefined) {
+        Object.assign(resultado, normalizarOpciones(body.opciones));
+        huboCambios = true;
+    }
+
+    if (typeof body.usar_segunda_etapa === "boolean") {
+        resultado.cargar = body.usar_segunda_etapa;
+        huboCambios = true;
+    }
+
+    if (typeof body.usar_responsables === "boolean") {
+        resultado.responsables = body.usar_responsables;
+        huboCambios = true;
+    }
+
+    if (!huboCambios && body.tipo !== undefined) {
+        validarTipoLista(body.tipo);
+
+        if (body.tipo === "evento") {
+            resultado.cargar = false;
+            resultado.responsables = true;
+        } else {
+            resultado.cargar = true;
+            resultado.responsables = false;
+        }
+
+        huboCambios = true;
+    }
+
+    return { opciones: resultado, huboCambios };
 }
 
 /* Parsea un texto multilinea en items rapidos (uno por linea).
@@ -115,6 +237,14 @@ export function etapasPorDefecto(tipo) {
     return { nombre_etapa_1: "Listo", nombre_etapa_2: "Cargado" };
 }
 
+export function etapasPorDefectoOpciones(opciones) {
+    if (opciones?.cargar) {
+        return { nombre_etapa_1: "Listo", nombre_etapa_2: "Cargado" };
+    }
+
+    return { nombre_etapa_1: "Listo", nombre_etapa_2: "Listo" };
+}
+
 export function validarNombreEtapa(valor, campo) {
     if (!validarStringRequerido(valor)) {
         throw new ServerError(`El campo ${campo} debe ser un texto no vacío`, 400);
@@ -164,9 +294,51 @@ export function normalizarItems(items) {
     return items.map((item, indice) => normalizarItem(item, indice));
 }
 
+/* Recalcula el check final de un item con responsables a partir del llevado
+   de cada persona. Si la etapa de carga esta activa y el item queda completo,
+   tambien asegura que el paso previo quede marcado. */
+export function sincronizarItemResponsables(item, { cargar = false, fecha = new Date() } = {}) {
+    const relaciones = item.responsables || [];
+    if (relaciones.length === 0) return;
+
+    const completo = relaciones.every((relacion) => relacion.llevado);
+    item.etapa_2 = completo;
+
+    if (completo) {
+        if (cargar) item.etapa_1 = true;
+
+        const fechas = relaciones
+            .map((relacion) => relacion.fecha_llevado)
+            .filter(Boolean)
+            .map((fechaRelacion) => new Date(fechaRelacion).getTime())
+            .filter((valor) => Number.isFinite(valor));
+
+        item.fecha_etapa_2 = fechas.length ? new Date(Math.max(...fechas)) : (item.fecha_etapa_2 || fecha);
+    } else {
+        item.fecha_etapa_2 = null;
+    }
+}
+
+/* Ajusta los checks de los items cuando se activan opciones que estaban ocultas.
+   No borra datos: solo vuelve a derivar el estado visible. */
+export function sincronizarItemsAlCambiarOpciones(items, opcionesAnteriores, opcionesNuevas, fecha = new Date()) {
+    const responsablesActivados = opcionesNuevas.responsables && !opcionesAnteriores.responsables;
+    const cargarActivada = opcionesNuevas.cargar && !opcionesAnteriores.cargar;
+
+    (items || []).forEach((item) => {
+        if (cargarActivada && (item.etapa_2 || item.directo_a_cargar)) {
+            item.etapa_1 = true;
+        }
+
+        if (responsablesActivados && (item.responsables || []).length > 0) {
+            sincronizarItemResponsables(item, { cargar: opcionesNuevas.cargar, fecha });
+        }
+    });
+}
+
 export function itemEstaPendiente(item, usar_segunda_etapa) {
     if (!usar_segunda_etapa) {
-        return !item.etapa_1 && !item.etapa_2;
+        return !item.etapa_2;
     }
     return !item.etapa_2;
 }
@@ -174,22 +346,40 @@ export function itemEstaPendiente(item, usar_segunda_etapa) {
 export function calcularResumenLista(lista) {
     const items = lista.items || [];
     const total_items = items.length;
-    const { usar_segunda_etapa } = resolverOpcionesLista(lista);
-
-    const items_comprar = items.filter((item) => !item.directo_a_cargar);
-    const items_cargar = items.filter((item) => item.etapa_1);
-
-    const comprados = items_comprar.filter((item) => item.etapa_1).length;
-    const cargados = items_cargar.filter((item) => item.etapa_2).length;
+    const { cargar } = resolverOpciones(lista);
 
     const etapa_1_completos = items.filter((item) => item.etapa_1).length;
     const etapa_2_completos = items.filter((item) => item.etapa_2).length;
+    const pendientes = items.filter((item) => !item.etapa_2).length;
+
+    if (!cargar) {
+        const porcentaje = total_items ? Math.round((etapa_2_completos / total_items) * 100) : 0;
+
+        return {
+            total_items,
+            total_comprar: 0,
+            comprados: 0,
+            porcentaje_comprar: 0,
+            total_cargar: total_items,
+            cargados: etapa_2_completos,
+            porcentaje_carga: porcentaje,
+            etapa_1_completos,
+            etapa_2_completos,
+            pendientes_etapa_1: 0,
+            pendientes,
+            para_cargar: pendientes,
+            porcentaje_etapa_1: 0,
+            porcentaje_etapa_2: porcentaje,
+            completada: total_items > 0 && etapa_2_completos === total_items
+        };
+    }
+
+    const items_comprar = items.filter((item) => !item.directo_a_cargar);
+    const items_cargar = items.filter((item) => item.etapa_1);
+    const comprados = items_comprar.filter((item) => item.etapa_1).length;
+    const cargados = items_cargar.filter((item) => item.etapa_2).length;
     const pendientes_etapa_1 = total_items - etapa_1_completos;
     const para_cargar = items_cargar.filter((item) => !item.etapa_2).length;
-
-    const pendientes = usar_segunda_etapa
-        ? items.filter((item) => !item.etapa_2).length
-        : items.filter((item) => !item.etapa_2).length;
 
     return {
         total_items,
@@ -247,6 +437,17 @@ export function serializarItem(item) {
     };
 }
 
+function quitarCamposLegacy(objeto) {
+    const {
+        tipo: _tipo,
+        usar_segunda_etapa: _usarSegundaEtapa,
+        usar_responsables: _usarResponsables,
+        ...resto
+    } = objeto || {};
+
+    return resto;
+}
+
 export function serializarLista(lista, usuario_id) {
     const objeto = typeof lista.toObject === "function" ? lista.toObject() : { ...lista };
     const idCreador = objeto.fk_id_creador?._id ?? objeto.fk_id_creador;
@@ -276,8 +477,12 @@ export function serializarLista(lista, usuario_id) {
         : [];
 
     const items = (objeto.items || []).map(serializarItem);
-    const opciones = resolverOpcionesLista(objeto);
-    const objetoConItems = { ...objeto, items, ...opciones };
+    const opciones = resolverOpciones(objeto);
+    const objetoConItems = {
+        ...quitarCamposLegacy(objeto),
+        items,
+        opciones
+    };
 
     return {
         ...objetoConItems,
@@ -285,5 +490,15 @@ export function serializarLista(lista, usuario_id) {
         rol,
         es_creador: esCreador,
         resumen: calcularResumenLista(objetoConItems)
+    };
+}
+
+export function serializarPlantilla(plantilla) {
+    const objeto = typeof plantilla.toObject === "function" ? plantilla.toObject() : { ...plantilla };
+    const opciones = resolverOpciones(objeto);
+
+    return {
+        ...quitarCamposLegacy(objeto),
+        opciones
     };
 }

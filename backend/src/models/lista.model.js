@@ -6,8 +6,8 @@ import { ESPACIO_COLLECTION_NAME } from "./espacio.model.js";
 import { PARTICIPANTE_ESPACIO_COLLECTION_NAME } from "./participanteEspacio.model.js";
 
 /* Relacion item - responsable.
+   - En listas sueltas apunta a ResponsableEvento (fk_id_responsable).
    - En listas dentro de un Espacio apunta a un participante (fk_id_participante).
-   - En listas de evento legacy apunta a ResponsableEvento (fk_id_responsable).
    El tildado es por persona: cada responsable marca por separado si llevo el item. */
 const responsableItemSchema = new mongoose.Schema({
     fk_id_responsable: {
@@ -86,6 +86,19 @@ const itemListaSchema = new mongoose.Schema({
     }
 });
 
+const opcionesListaSchema = new mongoose.Schema({
+    /* Etapa de carga: agrega un paso previo (etapa_1) antes del check final (etapa_2). */
+    cargar: {
+        type: Boolean,
+        default: false
+    },
+    /* Responsables: asigna personas a los items y el check final se completa entre todos. */
+    responsables: {
+        type: Boolean,
+        default: false
+    }
+}, { _id: false });
+
 const compartidoListaSchema = new mongoose.Schema({
     fk_id_usuario: {
         ref: USUARIO_COLLECTION_NAME,
@@ -122,8 +135,13 @@ const listaSchema = new mongoose.Schema({
         default: null,
         index: true
     },
-    /* Dos opciones simples que reemplazan los 3 tipos largos.
-       Si son null/undefined en documentos legacy, se deducen desde `tipo`. */
+    /* Opciones del checklist unificado. Los documentos legacy pueden no tenerlas
+       y se resuelven a partir de `tipo` / `usar_segunda_etapa` / `usar_responsables`. */
+    opciones: {
+        type: opcionesListaSchema,
+        default: undefined
+    },
+    /* Campos legacy conservados solo para leer documentos existentes. */
     usar_segunda_etapa: {
         type: Boolean,
         default: undefined
@@ -132,11 +150,10 @@ const listaSchema = new mongoose.Schema({
         type: Boolean,
         default: undefined
     },
-    /* Campo legacy conservado por compatibilidad */
     tipo: {
         type: String,
         enum: ["compra", "general", "evento"],
-        default: "general"
+        default: undefined
     },
     nombre_etapa_1: {
         type: String,

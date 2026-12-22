@@ -3,9 +3,15 @@ import assert from "node:assert/strict";
 import {
     calcularResumenLista,
     derivarTipoDesdeOpciones,
+    opcionesDesdeBody,
     parsearLineasRapidas,
+    resolverOpciones,
     resolverOpcionesLista,
-    serializarItem
+    serializarItem,
+    serializarLista,
+    serializarPlantilla,
+    sincronizarItemsAlCambiarOpciones,
+    sincronizarItemResponsables
 } from "../src/utils/listas.utils.js";
 
 describe("Fase 2 - Listas con responsables", () => {
@@ -76,6 +82,124 @@ describe("Fase 2 - Listas con responsables", () => {
         });
         assert.equal(resumen.total_items, 3);
         assert.equal(resumen.pendientes, 2);
+        assert.equal(resumen.completada, false);
+    });
+
+    it("resuelve opciones canonicas con prioridad sobre campos legacy", () => {
+        assert.deepEqual(resolverOpciones({}), { cargar: false, responsables: false });
+        assert.deepEqual(resolverOpciones({ tipo: "compra" }), { cargar: true, responsables: false });
+        assert.deepEqual(resolverOpciones({ tipo: "evento" }), { cargar: false, responsables: true });
+        assert.deepEqual(
+            resolverOpciones({ tipo: "evento", opciones: { cargar: true, responsables: true } }),
+            { cargar: true, responsables: true }
+        );
+        assert.deepEqual(
+            resolverOpciones({ usar_responsables: true }),
+            { cargar: true, responsables: true }
+        );
+        assert.deepEqual(
+            resolverOpciones({ opciones: { cargar: true } }),
+            { cargar: true, responsables: false }
+        );
+    });
+
+    it("lee opciones desde el body nuevo y desde los campos legacy", () => {
+        assert.deepEqual(
+            opcionesDesdeBody({ opciones: { cargar: true, responsables: true } }),
+            { opciones: { cargar: true, responsables: true }, huboCambios: true }
+        );
+        assert.deepEqual(
+            opcionesDesdeBody({ usar_segunda_etapa: false, usar_responsables: true }),
+            { opciones: { cargar: false, responsables: true }, huboCambios: true }
+        );
+        assert.deepEqual(
+            opcionesDesdeBody({ tipo: "compra" }),
+            { opciones: { cargar: true, responsables: false }, huboCambios: true }
+        );
+        assert.deepEqual(
+            opcionesDesdeBody({ titulo: "Solo titulo" }, { cargar: true, responsables: true }),
+            { opciones: { cargar: true, responsables: true }, huboCambios: false }
+        );
+        assert.throws(() => opcionesDesdeBody({ opciones: { cargar: "si" } }));
+    });
+
+    it("serializa listas y plantillas con opciones y sin campos legacy", () => {
+        const lista = serializarLista({
+            _id: "lista1",
+            titulo: "Compra",
+            tipo: "compra",
+            usar_segunda_etapa: true,
+            usar_responsables: false,
+            nombre_etapa_1: "Listo",
+            nombre_etapa_2: "Cargado",
+            fk_id_creador: "user1",
+            items: []
+        }, "user1");
+        assert.deepEqual(lista.opciones, { cargar: true, responsables: false });
+        assert.equal("tipo" in lista, false);
+        assert.equal("usar_segunda_etapa" in lista, false);
+        assert.equal("usar_responsables" in lista, false);
+
+        const plantilla = serializarPlantilla({
+            _id: "plantilla1",
+            titulo: "Evento",
+            tipo: "evento",
+            nombre_etapa_1: "Listo",
+            nombre_etapa_2: "Llevado",
+            items: []
+        });
+        assert.deepEqual(plantilla.opciones, { cargar: false, responsables: true });
+        assert.equal("tipo" in plantilla, false);
+        assert.equal("usar_segunda_etapa" in plantilla, false);
+        assert.equal("usar_responsables" in plantilla, false);
+    });
+
+    it("mantiene consistentes los checks al activar carga y responsables", () => {
+        const directo = { directo_a_cargar: true, etapa_1: false, etapa_2: false };
+        const comprado = { directo_a_cargar: false, etapa_1: true, etapa_2: false };
+        const items = [directo, comprado];
+
+        sincronizarItemsAlCambiarOpciones(
+            items,
+            { cargar: false, responsables: false },
+            { cargar: true, responsables: false }
+        );
+
+        assert.equal(directo.etapa_1, true);
+        assert.equal(comprado.etapa_1, true);
+
+        const itemConResponsables = {
+            etapa_1: true,
+            etapa_2: false,
+            responsables: [
+                { llevado: true, fecha_llevado: new Date("2026-01-01") },
+                { llevado: true, fecha_llevado: new Date("2026-01-02") }
+            ]
+        };
+
+        sincronizarItemResponsables(itemConResponsables, { cargar: true });
+        assert.equal(itemConResponsables.etapa_2, true);
+        assert.equal(itemConResponsables.etapa_1, true);
+
+        itemConResponsables.responsables[1].llevado = false;
+        sincronizarItemResponsables(itemConResponsables, { cargar: true });
+        assert.equal(itemConResponsables.etapa_2, false);
+    });
+
+    it("calcula el resumen de listas combinadas usando la etapa final", () => {
+        const resumen = calcularResumenLista({
+            opciones: { cargar: true, responsables: true },
+            items: [
+                { nombre: "A", etapa_1: true, etapa_2: true, directo_a_cargar: false },
+                { nombre: "B", etapa_1: true, etapa_2: false, directo_a_cargar: false },
+                { nombre: "C", etapa_1: false, etapa_2: false, directo_a_cargar: false }
+            ]
+        });
+
+        assert.equal(resumen.total_comprar, 3);
+        assert.equal(resumen.comprados, 2);
+        assert.equal(resumen.total_cargar, 2);
+        assert.equal(resumen.cargados, 1);
         assert.equal(resumen.completada, false);
     });
 });

@@ -3,30 +3,38 @@ import { useNavigate } from 'react-router'
 import Encabezado from '../../components/Encabezado/Encabezado'
 import InfoTooltip from '../../components/InfoTooltip/InfoTooltip'
 import { crearLista, eliminarLista, obtenerListas } from '../../services/listaService'
+import { resolverOpcionesLista } from '../../utils/opcionesLista'
 import './ListasScreen.css'
 
-const FORM_INICIAL = {
-    titulo: '',
-    usar_segunda_etapa: true,
-    usar_responsables: false,
-    descripcion: '',
-    items: ''
+function crearFormInicial() {
+    return {
+        titulo: '',
+        opciones: { cargar: false, responsables: false },
+        descripcion: '',
+        items: ''
+    }
 }
 
 export default function ListasScreen() {
     const navigate = useNavigate()
     const [listas, setListas] = useState([])
     const [totalSinFiltro, setTotalSinFiltro] = useState(0)
-    const [filtroTipo, setFiltroTipo] = useState('')
+    const [filtroOpcion, setFiltroOpcion] = useState('')
     const [cargando, setCargando] = useState(true)
     const [error, setError] = useState('')
     const [mostrarForm, setMostrarForm] = useState(false)
-    const [form, setForm] = useState(FORM_INICIAL)
+    const [form, setForm] = useState(crearFormInicial)
     const [guardando, setGuardando] = useState(false)
     const [errorForm, setErrorForm] = useState('')
 
+    const filtrosApi = useCallback(() => {
+        if (filtroOpcion === 'cargar') return { cargar: true }
+        if (filtroOpcion === 'responsables') return { responsables: true }
+        return {}
+    }, [filtroOpcion])
+
     const cargarListas = useCallback(async () => {
-        const data = await obtenerListas(filtroTipo ? { tipo: filtroTipo } : {})
+        const data = await obtenerListas(filtrosApi())
 
         if (data.ok) {
             setListas(data.data.listas)
@@ -37,12 +45,12 @@ export default function ListasScreen() {
         }
 
         setCargando(false)
-    }, [filtroTipo])
+    }, [filtrosApi])
 
     useEffect(() => {
         let activo = true
 
-        obtenerListas(filtroTipo ? { tipo: filtroTipo } : {}).then((data) => {
+        obtenerListas(filtrosApi()).then((data) => {
             if (!activo) return
 
             if (data.ok) {
@@ -59,7 +67,7 @@ export default function ListasScreen() {
         return () => {
             activo = false
         }
-    }, [filtroTipo])
+    }, [filtrosApi])
 
     function handleChange(event) {
         const { name, value } = event.target
@@ -85,8 +93,7 @@ export default function ListasScreen() {
         setGuardando(true)
         const data = await crearLista({
             titulo: form.titulo,
-            usar_segunda_etapa: form.usar_segunda_etapa,
-            usar_responsables: form.usar_responsables,
+            opciones: form.opciones,
             descripcion: form.descripcion,
             items
         })
@@ -97,7 +104,7 @@ export default function ListasScreen() {
             return
         }
 
-        setForm(FORM_INICIAL)
+        setForm(crearFormInicial())
         setMostrarForm(false)
         navigate(`/listas/${data.data.lista._id}`)
     }
@@ -121,11 +128,11 @@ export default function ListasScreen() {
 
     const filtros = [
         { valor: '', etiqueta: 'Todas' },
-        { valor: 'compra', etiqueta: 'Compras' },
-        { valor: 'general', etiqueta: 'Generales' },
-        { valor: 'evento', etiqueta: 'Eventos' }
+        { valor: 'cargar', etiqueta: 'Con etapa de carga' },
+        { valor: 'responsables', etiqueta: 'Con responsables' }
     ]
-    const esEventoForm = form.usar_responsables
+    const esEventoForm = form.opciones.responsables
+    const usaCargaForm = form.opciones.cargar
 
     return (
         <div className="app">
@@ -137,10 +144,9 @@ export default function ListasScreen() {
                         <div className="title-with-info">
                             <h1 className="page-title">Mis listas</h1>
                             <InfoTooltip etiqueta="Cómo funcionan las listas">
-                                Armá listas de compras o generales con dos vistas: «Compra»
-                                o «Checklist». Al marcar un ítem como comprado o listo pasa a la «Checklist»; también podés agregar
-                                directo a «Checklist» lo que ya tenés en casa. Además podés crear listas de evento con responsables:
-                                un checklist directo donde cada persona marca lo que lleva. Acá aparecen también las listas que otros
+                                Armá checklists simples o activá las opciones que necesites: una etapa de carga previa
+                                (por ejemplo «Comprar» → «Cargar») y/o responsables por ítem. Las opciones se pueden activar
+                                o desactivar en cualquier momento sin borrar datos. Acá aparecen también las listas que otros
                                 usuarios compartieron con vos.
                             </InfoTooltip>
                         </div>
@@ -166,26 +172,32 @@ export default function ListasScreen() {
                                 <label className="tipo-opcion-check">
                                     <input
                                         type="checkbox"
-                                        checked={form.usar_segunda_etapa}
-                                        onChange={(e) => setForm({ ...form, usar_segunda_etapa: e.target.checked })}
+                                        checked={form.opciones.cargar}
+                                        onChange={(e) => setForm({
+                                            ...form,
+                                            opciones: { ...form.opciones, cargar: e.target.checked }
+                                        })}
                                     />
                                     <span>
-                                        <strong>¿Confirmar carga en una segunda etapa?</strong>
+                                        <strong>Etapa de carga previa</strong>
                                         <span className="tiny muted" style={{ display: 'block' }}>
-                                            Primero marcás «Comprado» / «Listo» y después «Cargado».
+                                            Primero marcás una etapa previa y después confirmás la carga final.
                                         </span>
                                     </span>
                                 </label>
                                 <label className="tipo-opcion-check">
                                     <input
                                         type="checkbox"
-                                        checked={form.usar_responsables}
-                                        onChange={(e) => setForm({ ...form, usar_responsables: e.target.checked })}
+                                        checked={form.opciones.responsables}
+                                        onChange={(e) => setForm({
+                                            ...form,
+                                            opciones: { ...form.opciones, responsables: e.target.checked }
+                                        })}
                                     />
                                     <span>
-                                        <strong>¿Quién se encarga?</strong>
+                                        <strong>Responsables por ítem</strong>
                                         <span className="tiny muted" style={{ display: 'block' }}>
-                                            Cada ítem puede tener uno o varios responsables.
+                                            Cada ítem puede tener uno o varios responsables que marcan el check final.
                                         </span>
                                     </span>
                                 </label>
@@ -224,10 +236,9 @@ export default function ListasScreen() {
                                 <label htmlFor="items">
                                     Ítems iniciales <span className="label-hint">(uno por línea)</span>
                                 </label>
-                                {esEventoForm && (
-                                    <InfoTooltip etiqueta="Ejemplos de ítems con responsables">
-                                        Podés asignar responsables entre paréntesis: «Licuadora (Agus)» o «Sábanas (Agus, Sofi)».
-                                        Si un responsable no existe, se le asigna directamente al usuario que crea el item.
+                                {usaCargaForm && (
+                                    <InfoTooltip etiqueta="Etapa de carga">
+                                        Podés agregar ítems directo a la etapa final desde el detalle de la lista.
                                     </InfoTooltip>
                                 )}
                             </div>
@@ -263,8 +274,8 @@ export default function ListasScreen() {
                             <button
                                 key={filtro.valor || 'todas'}
                                 type="button"
-                                className={`btn btn-sm ${filtroTipo === filtro.valor ? 'btn-primary' : 'btn-secondary'}`}
-                                onClick={() => setFiltroTipo(filtro.valor)}
+                                className={`btn btn-sm ${filtroOpcion === filtro.valor ? 'btn-primary' : 'btn-secondary'}`}
+                                onClick={() => setFiltroOpcion(filtro.valor)}
                             >
                                 {filtro.etiqueta}
                             </button>
@@ -279,15 +290,15 @@ export default function ListasScreen() {
                 {cargando && <div className="empty">Cargando listas...</div>}
 
                 {!cargando && listas.length === 0 && (
-                    filtroTipo && totalSinFiltro > 0 ? (
+                    filtroOpcion && totalSinFiltro > 0 ? (
                         <div className="empty">
-                            <strong>No hay listas de este tipo</strong>
-                            Tenés {totalSinFiltro} lista(s) en otras categorías.
+                            <strong>No hay listas con este filtro</strong>
+                            Tenés {totalSinFiltro} lista(s) con otras opciones.
                             <div className="mt-8">
                                 <button
                                     type="button"
                                     className="btn btn-secondary btn-sm"
-                                    onClick={() => setFiltroTipo('')}
+                                    onClick={() => setFiltroOpcion('')}
                                 >
                                     Ver todas las listas
                                 </button>
@@ -306,24 +317,29 @@ export default function ListasScreen() {
                         {listas.map((lista) => {
                             const resumen = lista.resumen
                             const esPropia = !lista.rol || lista.rol === 'creador'
-                            const esEvento = lista.tipo === 'evento'
+                            const opciones = resolverOpcionesLista(lista)
+                            const usaResponsables = opciones.responsables
+                            const usaCarga = opciones.cargar
                             const itemsLista = lista.items || []
                             const sinAsignar = itemsLista.filter((item) => (item.responsables || []).length === 0).length
                             const compartidos = lista.compartidos || []
                             const creador = typeof lista.fk_id_creador === 'object' && lista.fk_id_creador !== null
                                 ? lista.fk_id_creador
                                 : null
-                            const etiquetaTipo = lista.tipo === 'compra'
-                                ? 'Compra'
-                                : esEvento
-                                    ? 'Evento con responsables'
-                                    : 'General'
+                            const etiquetaTipo = usaCarga && usaResponsables
+                                ? 'Carga + responsables'
+                                : usaCarga
+                                    ? 'Con etapa de carga'
+                                    : usaResponsables
+                                        ? 'Con responsables'
+                                        : 'Checklist simple'
+                            const claseTipo = usaResponsables ? 'evento' : usaCarga ? 'compra' : 'general'
 
                             return (
                                 <article key={lista._id} className={`card lista-card ${esPropia ? '' : 'compartida'}`}>
                                     <div className="lista-card-heading">
                                         <div className="lista-card-kicker">
-                                            <span className={`lista-tipo lista-tipo-${lista.tipo}`}>{etiquetaTipo}</span>
+                                            <span className={`lista-tipo lista-tipo-${claseTipo}`}>{etiquetaTipo}</span>
                                             {resumen.completada && <span className="badge badge-success">Completada</span>}
                                         </div>
                                         <h3 className="lista-card-titulo">{lista.titulo}</h3>
@@ -348,7 +364,7 @@ export default function ListasScreen() {
                                     </div>
 
                                     <div className="stack-sm">
-                                        {esEvento ? (
+                                        {!usaCarga ? (
                                             <div className="progress-group">
                                                 <div className="progress-label">
                                                     <span>{lista.nombre_etapa_2} · checklist</span>
@@ -394,9 +410,11 @@ export default function ListasScreen() {
 
                                     <div className="lista-card-footer">
                                         <span className="lista-card-pendiente">
-                                            {esEvento
+                                            {usaResponsables
                                                 ? (sinAsignar > 0 ? `Sin asignar: ${sinAsignar}` : 'Todos los ítems tienen responsables')
-                                                : `Para cargar: ${resumen.para_cargar}`}
+                                                : usaCarga
+                                                    ? `Para cargar: ${resumen.para_cargar}`
+                                                    : `Pendientes: ${resumen.pendientes}`}
                                         </span>
                                         <div className="lista-card-acciones">
                                             <button

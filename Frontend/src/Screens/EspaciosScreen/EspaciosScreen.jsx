@@ -129,11 +129,10 @@ export default function EspaciosScreen() {
 
         const listasParaCrear = listasSeleccionadas
             .filter((l) => l.incluir !== false)
-            .map(({ titulo, descripcion, usar_segunda_etapa, usar_responsables }) => ({
+            .map(({ titulo, descripcion, opciones }) => ({
                 titulo,
                 descripcion,
-                usar_segunda_etapa,
-                usar_responsables
+                opciones: opciones || { cargar: false, responsables: false }
             }))
 
         setGuardando(true)

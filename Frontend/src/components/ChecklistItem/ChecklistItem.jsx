@@ -22,6 +22,7 @@ export default function ChecklistItem({
     onEditar,
     onEliminar,
     mostrarCantidad = true,
+    mostrarDirecto = true,
     editorExtra = null,
     children = null
 }) {
@@ -92,7 +93,7 @@ export default function ChecklistItem({
                 <div className="item-name">
                     {item.nombre}{' '}
                     {mostrarCantidad && <span className="badge badge-neutral">x{item.cantidad}</span>}
-                    {item.directo_a_cargar && (
+                    {mostrarDirecto && item.directo_a_cargar && (
                         <>
                             {' '}
                             <span className="badge badge-info" title="Se agregó directo a la vista Cargar (ya lo tenés en casa)">

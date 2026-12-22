@@ -19,6 +19,17 @@ export const itemPlantillaSchema = new mongoose.Schema({
     }
 });
 
+const opcionesPlantillaSchema = new mongoose.Schema({
+    cargar: {
+        type: Boolean,
+        default: false
+    },
+    responsables: {
+        type: Boolean,
+        default: false
+    }
+}, { _id: false });
+
 const plantillaSchema = new mongoose.Schema({
     titulo: {
         type: String,
@@ -30,10 +41,15 @@ const plantillaSchema = new mongoose.Schema({
         default: "",
         trim: true
     },
+    opciones: {
+        type: opcionesPlantillaSchema,
+        default: undefined
+    },
+    /* Campos legacy conservados solo para leer documentos existentes. */
     tipo: {
         type: String,
         enum: ["compra", "general", "evento"],
-        default: "general"
+        default: undefined
     },
     usar_segunda_etapa: {
         type: Boolean,

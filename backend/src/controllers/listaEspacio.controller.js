@@ -10,13 +10,19 @@ import { obtenerParticipantesPorEspacio } from "../repository/participanteEspaci
 import ServerError from "../utils/serverError.utils.js";
 import { esObjectIdValido, validarStringRequerido } from "../utils/validations.utils.js";
 import { obtenerEspacioConAcceso } from "../utils/espacioAcceso.utils.js";
+import { parsearItemConResponsables } from "../utils/evento.utils.js";
 import {
+    OPCIONES_LISTA_DEFECTO,
     calcularResumenLista,
     derivarTipoDesdeOpciones,
-    etapasPorDefecto,
+    etapasPorDefectoOpciones,
+    opcionesDesdeBody,
     parsearLineasRapidas,
-    resolverOpcionesLista,
-    serializarItem
+    resolverOpciones,
+    serializarItem,
+    sincronizarItemResponsables,
+    sincronizarItemsAlCambiarOpciones,
+    validarNombreEtapa
 } from "../utils/listas.utils.js";
 import {
     registrarCreadorListasSugeridas,
@@ -25,12 +31,18 @@ import {
 
 function serializarListaEspacio(lista, miParticipanteId) {
     const obj = typeof lista.toObject === "function" ? lista.toObject() : { ...lista };
-    const opciones = resolverOpcionesLista(obj);
+    const opciones = resolverOpciones(obj);
     const items = (obj.items || []).map(serializarItem);
+    const {
+        tipo: _tipo,
+        usar_segunda_etapa: _usarSegundaEtapa,
+        usar_responsables: _usarResponsables,
+        ...resto
+    } = obj;
 
     const miIdStr = miParticipanteId ? String(miParticipanteId) : null;
     const pendientes = items.filter((item) => !item.etapa_2).length;
-    const asignadosAMi = miIdStr
+    const asignadosAMi = miIdStr && opciones.responsables
         ? items.filter((item) =>
             (item.responsables || []).some(
                 (r) => String(r.id_participante ?? r.id_responsable) === miIdStr && !r.llevado
@@ -39,11 +51,11 @@ function serializarListaEspacio(lista, miParticipanteId) {
         : 0;
 
     return {
-        ...obj,
-        ...opciones,
+        ...resto,
+        opciones,
         items,
         resumen: {
-            ...calcularResumenLista({ ...obj, items, ...opciones }),
+            ...calcularResumenLista({ ...obj, items, opciones }),
             pendientes,
             asignados_a_mi: asignadosAMi
         }
@@ -103,20 +115,82 @@ function armarRelacionesParticipantes(participantes, previas = []) {
     });
 }
 
-function sincronizarEstadoItem(item, { usar_segunda_etapa, usar_responsables }) {
-    if (!usar_segunda_etapa) {
-        item.etapa_1 = true;
+function sincronizarEstadoItem(item, opciones, { responsablesCambiaron = false, habiaResponsables = false, fecha = new Date() } = {}) {
+    if (!opciones.responsables) return;
+
+    if ((item.responsables || []).length > 0) {
+        sincronizarItemResponsables(item, { cargar: opciones.cargar, fecha });
+    } else if (responsablesCambiaron && habiaResponsables) {
+        item.etapa_2 = false;
+        item.fecha_etapa_2 = null;
+    }
+}
+
+function validarDirectoACargar(entrada, opciones) {
+    if (entrada.directo_a_cargar !== undefined && typeof entrada.directo_a_cargar !== "boolean") {
+        throw new ServerError("directo_a_cargar debe ser booleano", 400);
     }
 
-    if (usar_responsables && (item.responsables || []).length > 0) {
-        const todosListos = item.responsables.every((r) => r.llevado);
-        item.etapa_2 = todosListos;
-        if (todosListos) {
+    if (entrada.directo_a_cargar && !opciones.cargar) {
+        throw new ServerError("La opción de agregar directo a Cargar requiere la etapa de carga activa", 400);
+    }
+}
+
+function aplicarCheckDirecto(item, { etapa, valor, opciones, ahora }) {
+    const numeroEtapa = etapa === undefined || etapa === null || etapa === "" ? 2 : Number(etapa);
+
+    if (![1, 2].includes(numeroEtapa)) {
+        throw new ServerError("etapa debe ser 1 o 2", 400);
+    }
+
+    if (numeroEtapa === 1) {
+        if (!opciones.cargar) {
+            throw new ServerError("La etapa de carga no está activa en esta lista", 400);
+        }
+
+        const nuevoValor = valor === undefined ? !item.etapa_1 : valor;
+
+        if (nuevoValor) {
+            if (!item.etapa_1) item.fecha_etapa_1 = ahora;
             item.etapa_1 = true;
-            item.fecha_etapa_2 = item.fecha_etapa_2 || new Date();
         } else {
+            item.etapa_1 = false;
+            item.fecha_etapa_1 = null;
+            item.etapa_2 = false;
             item.fecha_etapa_2 = null;
         }
+
+        return;
+    }
+
+    const nuevoValor = valor === undefined ? !item.etapa_2 : valor;
+
+    if (nuevoValor) {
+        if (opciones.cargar && !item.etapa_1) {
+            item.etapa_1 = true;
+            item.fecha_etapa_1 = ahora;
+        }
+
+        if (!item.etapa_2) item.fecha_etapa_2 = ahora;
+        item.etapa_2 = true;
+    } else {
+        item.etapa_2 = false;
+        item.fecha_etapa_2 = null;
+    }
+}
+
+function aplicarCheckEtapa1ConResponsables(item, { valor, ahora }) {
+    const nuevoValor = valor === undefined ? !item.etapa_1 : valor;
+
+    if (nuevoValor) {
+        if (!item.etapa_1) item.fecha_etapa_1 = ahora;
+        item.etapa_1 = true;
+        sincronizarItemResponsables(item, { cargar: true, fecha: ahora });
+    } else {
+        item.etapa_1 = false;
+        item.fecha_etapa_1 = null;
+        item.etapa_2 = false;
+        item.fecha_etapa_2 = null;
     }
 }
 
@@ -141,9 +215,12 @@ registrarResumenListas(async (espacio_id, miParticipanteId) => {
     let items_asignados_a_mi = 0;
 
     for (const lista of listas) {
+        const opciones = resolverOpciones(lista);
+
         for (const item of lista.items || []) {
             if (!item.etapa_2) items_pendientes += 1;
             if (
+                opciones.responsables &&
                 miIdStr &&
                 (item.responsables || []).some(
                     (r) => String(r.fk_id_participante?._id ?? r.fk_id_participante ?? "") === miIdStr && !r.llevado
@@ -167,18 +244,14 @@ registrarCreadorListasSugeridas(async (espacio, organizador, usuarioId, listasSu
     for (const sug of listasSugeridas || []) {
         if (!sug || !validarStringRequerido(sug.titulo)) continue;
 
-        const usar_segunda_etapa = Boolean(sug.usar_segunda_etapa);
-        const usar_responsables = Boolean(sug.usar_responsables);
-        const tipo = derivarTipoDesdeOpciones({ usar_segunda_etapa, usar_responsables });
-        const etapas = etapasPorDefecto(tipo);
+        const opciones = resolverOpciones(sug);
+        const etapas = etapasPorDefectoOpciones(opciones);
 
         const lista = await crearLista({
             titulo: sug.titulo.trim(),
             descripcion: typeof sug.descripcion === "string" ? sug.descripcion.trim() : "",
             fk_id_espacio: espacio._id,
-            usar_segunda_etapa,
-            usar_responsables,
-            tipo,
+            opciones,
             ...etapas,
             items: [],
             fk_id_creador: usuarioId
@@ -213,28 +286,36 @@ class ListaEspacioController {
             request.actor
         );
 
+        const body = request.body || {};
         const {
             titulo,
             descripcion = "",
-            usar_segunda_etapa = true,
-            usar_responsables = false,
+            nombre_etapa_1,
+            nombre_etapa_2,
             items_texto = "",
             items = []
-        } = request.body || {};
+        } = body;
 
         if (!validarStringRequerido(titulo)) {
             throw new ServerError("El título de la lista es requerido", 400);
         }
 
-        const segundaEtapa = Boolean(usar_segunda_etapa);
-        const conResponsables = Boolean(usar_responsables);
-        const tipo = derivarTipoDesdeOpciones({
-            usar_segunda_etapa: segundaEtapa,
-            usar_responsables: conResponsables
-        });
-        const etapas = etapasPorDefecto(tipo);
+        if (descripcion !== undefined && typeof descripcion !== "string") {
+            throw new ServerError("El campo descripcion debe ser texto", 400);
+        }
 
-        const participantesEspacio = conResponsables
+        const { opciones } = opcionesDesdeBody(body, OPCIONES_LISTA_DEFECTO);
+        const etapas = etapasPorDefectoOpciones(opciones);
+
+        if (nombre_etapa_1 !== undefined) {
+            etapas.nombre_etapa_1 = validarNombreEtapa(nombre_etapa_1, "nombre_etapa_1");
+        }
+
+        if (nombre_etapa_2 !== undefined) {
+            etapas.nombre_etapa_2 = validarNombreEtapa(nombre_etapa_2, "nombre_etapa_2");
+        }
+
+        const participantesEspacio = opciones.responsables
             ? await obtenerParticipantesPorEspacio(espacio._id)
             : [];
 
@@ -245,7 +326,9 @@ class ListaEspacioController {
         const itemsDocs = entradas
             .filter((e) => e && validarStringRequerido(e.nombre))
             .map((e) => {
-                const respDocs = conResponsables
+                validarDirectoACargar(e, opciones);
+                const directo = Boolean(e.directo_a_cargar);
+                const respDocs = opciones.responsables
                     ? resolverParticipantesDesdeEntradas(e.responsables || [], participantesEspacio)
                     : [];
 
@@ -254,8 +337,11 @@ class ListaEspacioController {
                     cantidad: Number(e.cantidad) > 0 ? Number(e.cantidad) : 1,
                     cantidad_texto: typeof e.cantidad_texto === "string" ? e.cantidad_texto.trim() : "",
                     notas: typeof e.notas === "string" ? e.notas.trim() : "",
-                    etapa_1: !segundaEtapa,
+                    etapa_1: directo,
                     etapa_2: false,
+                    fecha_etapa_1: null,
+                    fecha_etapa_2: null,
+                    directo_a_cargar: directo,
                     responsables: armarRelacionesParticipantes(respDocs)
                 };
             });
@@ -268,9 +354,7 @@ class ListaEspacioController {
             titulo: titulo.trim(),
             descripcion: typeof descripcion === "string" ? descripcion.trim() : "",
             fk_id_espacio: espacio._id,
-            usar_segunda_etapa: segundaEtapa,
-            usar_responsables: conResponsables,
-            tipo,
+            opciones,
             ...etapas,
             items: itemsDocs,
             fk_id_creador: creadorId
@@ -291,7 +375,16 @@ class ListaEspacioController {
             request.actor
         );
         const lista = await obtenerListaDelEspacio(espacio._id, request.params.lista_id);
-        const { titulo, descripcion, usar_segunda_etapa, usar_responsables } = request.body || {};
+        const body = request.body || {};
+        const { titulo, descripcion, nombre_etapa_1, nombre_etapa_2 } = body;
+        const opcionesAnteriores = resolverOpciones(lista);
+        const bodyParaOpciones = { ...body };
+
+        if (bodyParaOpciones.tipo !== undefined && bodyParaOpciones.tipo === derivarTipoDesdeOpciones(opcionesAnteriores)) {
+            delete bodyParaOpciones.tipo;
+        }
+
+        const { opciones: opcionesNuevas, huboCambios: huboCambiosOpciones } = opcionesDesdeBody(bodyParaOpciones, opcionesAnteriores);
 
         if (titulo !== undefined) {
             if (!validarStringRequerido(titulo)) {
@@ -304,16 +397,19 @@ class ListaEspacioController {
             lista.descripcion = typeof descripcion === "string" ? descripcion.trim() : "";
         }
 
-        if (typeof usar_segunda_etapa === "boolean") {
-            lista.usar_segunda_etapa = usar_segunda_etapa;
+        if (huboCambiosOpciones) {
+            lista.opciones = opcionesNuevas;
+            sincronizarItemsAlCambiarOpciones(lista.items, opcionesAnteriores, opcionesNuevas);
         }
 
-        if (typeof usar_responsables === "boolean") {
-            lista.usar_responsables = usar_responsables;
+        if (nombre_etapa_1 !== undefined) {
+            lista.nombre_etapa_1 = validarNombreEtapa(nombre_etapa_1, "nombre_etapa_1");
         }
 
-        const opciones = resolverOpcionesLista(lista);
-        lista.tipo = derivarTipoDesdeOpciones(opciones);
+        if (nombre_etapa_2 !== undefined) {
+            lista.nombre_etapa_2 = validarNombreEtapa(nombre_etapa_2, "nombre_etapa_2");
+        }
+
         lista.fecha_actualizacion = new Date();
         await guardarLista(lista);
 
@@ -347,18 +443,44 @@ class ListaEspacioController {
             request.actor
         );
         const lista = await obtenerListaDelEspacio(espacio._id, request.params.lista_id);
-        const opciones = resolverOpcionesLista(lista);
-        const participantesEspacio = opciones.usar_responsables
+        const opciones = resolverOpciones(lista);
+        const participantesEspacio = opciones.responsables
             ? await obtenerParticipantesPorEspacio(espacio._id)
             : [];
 
-        const { nombre, cantidad, cantidad_texto = "", notas = "", responsables = [], texto_lote } = request.body || {};
+        const body = request.body || {};
+        const { nombre, cantidad, cantidad_texto = "", notas = "", responsables = [], texto_lote } = body;
+
+        if (body.directo_a_cargar !== undefined && typeof body.directo_a_cargar !== "boolean") {
+            throw new ServerError("directo_a_cargar debe ser booleano", 400);
+        }
+
+        if (body.directo_a_cargar && !opciones.cargar) {
+            throw new ServerError("La opción de agregar directo a Cargar requiere la etapa de carga activa", 400);
+        }
 
         let entradas = [];
         if (typeof texto_lote === "string" && texto_lote.trim()) {
             entradas = parsearLineasRapidas(texto_lote);
         } else if (validarStringRequerido(nombre)) {
-            entradas = [{ nombre: nombre.trim(), cantidad, cantidad_texto, notas, responsables }];
+            let nombreItem = nombre.trim();
+            let responsablesItem = responsables;
+
+            /* En el alta rapida individual tambien se acepta "Nombre (Ana, Beto)"
+               cuando los responsables estan activos y no se eligieron a mano. */
+            if (opciones.responsables && (!Array.isArray(responsables) || responsables.length === 0)) {
+                const parseado = parsearItemConResponsables(nombreItem);
+                nombreItem = parseado.nombre;
+                if (parseado.responsables.length > 0) responsablesItem = parseado.responsables;
+            }
+
+            entradas = [{
+                nombre: nombreItem,
+                cantidad,
+                cantidad_texto,
+                notas,
+                responsables: responsablesItem
+            }];
         } else {
             throw new ServerError("Escribí al menos un ítem para agregar", 400);
         }
@@ -370,20 +492,25 @@ class ListaEspacioController {
         for (const entrada of entradas) {
             if (!validarStringRequerido(entrada.nombre)) continue;
 
-            const respIds = opciones.usar_responsables
+            const respIds = opciones.responsables
                 ? resolverParticipantesDesdeEntradas(
                     entrada.responsables?.length ? entrada.responsables : responsables,
                     participantesEspacio
                 )
                 : [];
 
+            const directo = Boolean(body.directo_a_cargar);
+
             lista.items.push({
                 nombre: entrada.nombre.trim(),
                 cantidad: Number(entrada.cantidad) > 0 ? Number(entrada.cantidad) : 1,
                 cantidad_texto: typeof entrada.cantidad_texto === "string" ? entrada.cantidad_texto.trim() : "",
                 notas: typeof entrada.notas === "string" ? entrada.notas.trim() : "",
-                etapa_1: !opciones.usar_segunda_etapa,
+                etapa_1: directo,
                 etapa_2: false,
+                fecha_etapa_1: null,
+                fecha_etapa_2: null,
+                directo_a_cargar: directo,
                 responsables: armarRelacionesParticipantes(respIds)
             });
         }
@@ -405,7 +532,7 @@ class ListaEspacioController {
             request.actor
         );
         const lista = await obtenerListaDelEspacio(espacio._id, request.params.lista_id);
-        const opciones = resolverOpcionesLista(lista);
+        const opciones = resolverOpciones(lista);
         const item = lista.items.id(request.params.item_id);
 
         if (!item) {
@@ -413,6 +540,10 @@ class ListaEspacioController {
         }
 
         const { nombre, cantidad, cantidad_texto, notas, responsables } = request.body || {};
+
+        if (!opciones.responsables && responsables !== undefined) {
+            throw new ServerError("Los responsables solo se pueden asignar si la opción de responsables está activa", 400);
+        }
 
         if (nombre !== undefined) {
             if (!validarStringRequerido(nombre)) {
@@ -437,11 +568,19 @@ class ListaEspacioController {
             item.notas = typeof notas === "string" ? notas.trim() : "";
         }
 
-        if (responsables !== undefined && opciones.usar_responsables) {
+        let responsablesCambiaron = false;
+        let habiaResponsables = false;
+
+        if (responsables !== undefined && opciones.responsables) {
+            habiaResponsables = (item.responsables || []).length > 0;
             const participantesEspacio = await obtenerParticipantesPorEspacio(espacio._id);
             const docs = resolverParticipantesDesdeEntradas(responsables, participantesEspacio);
             item.responsables = armarRelacionesParticipantes(docs, item.responsables || []);
-            sincronizarEstadoItem(item, opciones);
+            responsablesCambiaron = true;
+        }
+
+        if (opciones.responsables) {
+            sincronizarEstadoItem(item, opciones, { responsablesCambiaron, habiaResponsables });
         }
 
         lista.fecha_actualizacion = new Date();
@@ -485,7 +624,7 @@ class ListaEspacioController {
             request.actor
         );
         const lista = await obtenerListaDelEspacio(espacio._id, request.params.lista_id);
-        const opciones = resolverOpcionesLista(lista);
+        const opciones = resolverOpciones(lista);
         const item = lista.items.id(request.params.item_id);
 
         if (!item) {
@@ -494,43 +633,49 @@ class ListaEspacioController {
 
         const { etapa, valor, participante_id } = request.body || {};
         const ahora = new Date();
+        const hayParticipanteId = participante_id !== undefined && participante_id !== null && participante_id !== "";
 
-        /* Tildado por responsable si tiene responsables asignados */
-        if (opciones.usar_responsables && participante_id) {
-            const rel = (item.responsables || []).find(
-                (r) => String(r.fk_id_participante ?? r.fk_id_responsable) === String(participante_id)
-            );
-            if (!rel) {
-                throw new ServerError("Ese participante no está asignado a este ítem", 404);
-            }
-            const nuevo = valor === undefined ? !rel.llevado : Boolean(valor);
-            rel.llevado = nuevo;
-            rel.fecha_llevado = nuevo ? ahora : null;
-            sincronizarEstadoItem(item, opciones);
-        } else if (!opciones.usar_segunda_etapa) {
-            const nuevo = valor === undefined ? !item.etapa_2 : Boolean(valor);
-            item.etapa_1 = true;
-            item.etapa_2 = nuevo;
-            item.fecha_etapa_2 = nuevo ? ahora : null;
-        } else {
-            const num = Number(etapa || 1);
-            if (num === 1) {
-                const nuevo = valor === undefined ? !item.etapa_1 : Boolean(valor);
-                item.etapa_1 = nuevo;
-                item.fecha_etapa_1 = nuevo ? ahora : null;
-                if (!nuevo) {
-                    item.etapa_2 = false;
-                    item.fecha_etapa_2 = null;
+        if (valor !== undefined && typeof valor !== "boolean") {
+            throw new ServerError("valor debe ser booleano", 400);
+        }
+
+        if (opciones.responsables) {
+            if ((item.responsables || []).length > 0) {
+                if (hayParticipanteId) {
+                    const rel = item.responsables.find(
+                        (r) => String(r.fk_id_participante?._id ?? r.fk_id_participante ?? r.fk_id_responsable) === String(participante_id)
+                    );
+
+                    if (!rel) {
+                        throw new ServerError("Ese participante no está asignado a este ítem", 404);
+                    }
+
+                    const nuevo = valor === undefined ? !rel.llevado : valor;
+                    rel.llevado = nuevo;
+                    rel.fecha_llevado = nuevo ? ahora : null;
+                    sincronizarItemResponsables(item, { cargar: opciones.cargar, fecha: ahora });
+                } else if (Number(etapa) === 1) {
+                    if (!opciones.cargar) {
+                        throw new ServerError("La etapa de carga no está activa en esta lista", 400);
+                    }
+
+                    aplicarCheckEtapa1ConResponsables(item, { valor, ahora });
+                } else {
+                    throw new ServerError("Indicá un participante válido para marcar el ítem", 400);
                 }
             } else {
-                const nuevo = valor === undefined ? !item.etapa_2 : Boolean(valor);
-                item.etapa_2 = nuevo;
-                item.fecha_etapa_2 = nuevo ? ahora : null;
-                if (nuevo && !item.etapa_1) {
-                    item.etapa_1 = true;
-                    item.fecha_etapa_1 = ahora;
+                if (hayParticipanteId) {
+                    throw new ServerError("El ítem no tiene responsables asignados", 400);
                 }
+
+                aplicarCheckDirecto(item, { etapa, valor, opciones, ahora });
             }
+        } else {
+            if (hayParticipanteId) {
+                throw new ServerError("Los responsables no están activos en esta lista", 400);
+            }
+
+            aplicarCheckDirecto(item, { etapa, valor, opciones, ahora });
         }
 
         lista.fecha_actualizacion = ahora;
@@ -569,9 +714,7 @@ class ListaEspacioController {
         }
 
         lista.fk_id_espacio = espacio._id;
-        const opciones = resolverOpcionesLista(lista);
-        lista.usar_segunda_etapa = opciones.usar_segunda_etapa;
-        lista.usar_responsables = opciones.usar_responsables;
+        lista.opciones = resolverOpciones(lista);
         lista.fecha_actualizacion = new Date();
         await guardarLista(lista);
 

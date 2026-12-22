@@ -21,14 +21,24 @@ import {
 import ServerError from "../utils/serverError.utils.js";
 import { esObjectIdValido, escaparRegex, validarStringRequerido } from "../utils/validations.utils.js";
 import {
+    OPCIONES_LISTA_DEFECTO,
     derivarTipoDesdeOpciones,
-    etapasPorDefecto,
+    etapasPorDefectoOpciones,
     normalizarItems,
-    resolverOpcionesLista,
+    opcionesDesdeBody,
+    resolverOpciones,
     serializarLista,
+    serializarPlantilla,
     validarNombreEtapa,
     validarTipoPlantilla
 } from "../utils/listas.utils.js";
+
+function parsearBooleanoQuery(valor, campo) {
+    if (valor === undefined || valor === "") return undefined;
+    if (valor === true || valor === "true") return true;
+    if (valor === false || valor === "false") return false;
+    throw new ServerError(`${campo} debe ser 'true' o 'false'`, 400);
+}
 
 async function obtenerPlantillaODar404(plantilla_id, { popular = false } = {}) {
     if (!esObjectIdValido(plantilla_id)) {
@@ -68,7 +78,7 @@ async function crearPlantillaDesdeLista(lista_id, usuario_id, overrides = {}) {
         throw new ServerError("No tenés permiso para usar esta lista", 403);
     }
 
-    const opciones = resolverOpcionesLista(lista);
+    const opcionesLista = resolverOpciones(lista);
     const titulo = overrides.titulo !== undefined ? overrides.titulo : lista.titulo;
 
     if (!validarStringRequerido(titulo)) {
@@ -79,10 +89,16 @@ async function crearPlantillaDesdeLista(lista_id, usuario_id, overrides = {}) {
         throw new ServerError("El campo descripcion debe ser texto", 400);
     }
 
-    const tipo = overrides.tipo !== undefined
-        ? overrides.tipo
-        : derivarTipoDesdeOpciones(opciones);
-    validarTipoPlantilla(tipo);
+    const overridesParaOpciones = { ...overrides };
+
+    if (
+        overridesParaOpciones.tipo !== undefined &&
+        overridesParaOpciones.tipo === derivarTipoDesdeOpciones(opcionesLista)
+    ) {
+        delete overridesParaOpciones.tipo;
+    }
+
+    const { opciones } = opcionesDesdeBody(overridesParaOpciones, opcionesLista);
 
     const nombre_etapa_1 = validarNombreEtapa(
         overrides.nombre_etapa_1 !== undefined ? overrides.nombre_etapa_1 : lista.nombre_etapa_1,
@@ -105,16 +121,14 @@ async function crearPlantillaDesdeLista(lista_id, usuario_id, overrides = {}) {
     const plantilla = await crearPlantilla({
         titulo: titulo.trim(),
         descripcion: typeof overrides.descripcion === "string" ? overrides.descripcion.trim() : lista.descripcion,
-        tipo,
-        usar_segunda_etapa: opciones.usar_segunda_etapa,
-        usar_responsables: opciones.usar_responsables,
+        opciones,
         nombre_etapa_1,
         nombre_etapa_2,
         items,
         fk_id_creador: usuario_id
     });
 
-    return await obtenerPlantillaPopuladaPorId(plantilla._id);
+    return serializarPlantilla(await obtenerPlantillaPopuladaPorId(plantilla._id));
 }
 
 class PlantillaController {
@@ -122,12 +136,11 @@ class PlantillaController {
        - Si viene lista_id: crea la plantilla con el contenido de esa lista propia.
        - Si no: crea la plantilla desde cero con titulo e items. */
     async create(request, response) {
-        const { lista_id, titulo, descripcion, tipo, nombre_etapa_1, nombre_etapa_2, items } = request.body;
+        const body = request.body || {};
+        const { lista_id, titulo, descripcion, nombre_etapa_1, nombre_etapa_2, items } = body;
 
         if (lista_id !== undefined && lista_id !== null && lista_id !== "") {
-            const plantilla = await crearPlantillaDesdeLista(lista_id, request.user.id, {
-                titulo, descripcion, tipo, nombre_etapa_1, nombre_etapa_2, items
-            });
+            const plantilla = await crearPlantillaDesdeLista(lista_id, request.user.id, body);
 
             return response.status(201).json({
                 ok: true,
@@ -140,14 +153,12 @@ class PlantillaController {
             throw new ServerError("El campo titulo es requerido", 400);
         }
 
-        const tipoFinal = tipo === undefined ? "general" : tipo;
-        validarTipoPlantilla(tipoFinal);
-
         if (descripcion !== undefined && typeof descripcion !== "string") {
             throw new ServerError("El campo descripcion debe ser texto", 400);
         }
 
-        const etapas = etapasPorDefecto(tipoFinal);
+        const { opciones } = opcionesDesdeBody(body, OPCIONES_LISTA_DEFECTO);
+        const etapas = etapasPorDefectoOpciones(opciones);
 
         if (nombre_etapa_1 !== undefined) {
             etapas.nombre_etapa_1 = validarNombreEtapa(nombre_etapa_1, "nombre_etapa_1");
@@ -162,7 +173,7 @@ class PlantillaController {
         const plantilla = await crearPlantilla({
             titulo: titulo.trim(),
             descripcion: typeof descripcion === "string" ? descripcion.trim() : "",
-            tipo: tipoFinal,
+            opciones,
             ...etapas,
             items: itemsNormalizados,
             fk_id_creador: request.user.id
@@ -173,17 +184,13 @@ class PlantillaController {
         return response.status(201).json({
             ok: true,
             message: "Plantilla creada correctamente",
-            data: { plantilla: plantillaPopulada }
+            data: { plantilla: serializarPlantilla(plantillaPopulada) }
         });
     }
 
     /* POST /api/listas/:lista_id/guardar-como-plantilla */
     async createFromLista(request, response) {
-        const { titulo, descripcion, tipo, nombre_etapa_1, nombre_etapa_2, items } = request.body || {};
-
-        const plantilla = await crearPlantillaDesdeLista(request.params.lista_id, request.user.id, {
-            titulo, descripcion, tipo, nombre_etapa_1, nombre_etapa_2, items
-        });
+        const plantilla = await crearPlantillaDesdeLista(request.params.lista_id, request.user.id, request.body || {});
 
         return response.status(201).json({
             ok: true,
@@ -193,25 +200,39 @@ class PlantillaController {
     }
 
     async getAll(request, response) {
-        const { buscar, tipo } = request.query;
+        const { buscar, tipo, cargar, responsables } = request.query;
         const filtro = {};
 
         if (tipo !== undefined && tipo !== "") {
             validarTipoPlantilla(tipo);
-            filtro.tipo = tipo;
         }
+
+        const filtroCargar = parsearBooleanoQuery(cargar, "cargar");
+        const filtroResponsables = parsearBooleanoQuery(responsables, "responsables");
 
         if (validarStringRequerido(buscar)) {
             const regex = new RegExp(escaparRegex(buscar.trim()), "i");
             filtro.$or = [{ titulo: regex }, { descripcion: regex }];
         }
 
-        const plantillas = await obtenerPlantillas(filtro);
+        let plantillas = await obtenerPlantillas(filtro);
+
+        if (tipo) {
+            plantillas = plantillas.filter((plantilla) => derivarTipoDesdeOpciones(resolverOpciones(plantilla)) === tipo);
+        }
+
+        if (filtroCargar !== undefined) {
+            plantillas = plantillas.filter((plantilla) => resolverOpciones(plantilla).cargar === filtroCargar);
+        }
+
+        if (filtroResponsables !== undefined) {
+            plantillas = plantillas.filter((plantilla) => resolverOpciones(plantilla).responsables === filtroResponsables);
+        }
 
         return response.status(200).json({
             ok: true,
             message: "Plantillas obtenidas correctamente",
-            data: { plantillas }
+            data: { plantillas: plantillas.map(serializarPlantilla) }
         });
     }
 
@@ -221,7 +242,7 @@ class PlantillaController {
         return response.status(200).json({
             ok: true,
             message: "Plantilla obtenida correctamente",
-            data: { plantilla }
+            data: { plantilla: serializarPlantilla(plantilla) }
         });
     }
 
@@ -232,7 +253,16 @@ class PlantillaController {
             throw new ServerError("Solo el creador puede editar esta plantilla", 403);
         }
 
-        const { titulo, descripcion, tipo, nombre_etapa_1, nombre_etapa_2, items } = request.body;
+        const body = request.body || {};
+        const { titulo, descripcion, nombre_etapa_1, nombre_etapa_2, items } = body;
+        const opcionesAnteriores = resolverOpciones(plantilla);
+        const bodyParaOpciones = { ...body };
+
+        if (bodyParaOpciones.tipo !== undefined && bodyParaOpciones.tipo === derivarTipoDesdeOpciones(opcionesAnteriores)) {
+            delete bodyParaOpciones.tipo;
+        }
+
+        const { opciones: opcionesNuevas, huboCambios: huboCambiosOpciones } = opcionesDesdeBody(bodyParaOpciones, opcionesAnteriores);
         const datos = {};
 
         if (titulo !== undefined) {
@@ -249,9 +279,8 @@ class PlantillaController {
             datos.descripcion = descripcion.trim();
         }
 
-        if (tipo !== undefined) {
-            validarTipoPlantilla(tipo);
-            datos.tipo = tipo;
+        if (huboCambiosOpciones) {
+            datos.opciones = opcionesNuevas;
         }
 
         if (nombre_etapa_1 !== undefined) {
@@ -278,7 +307,7 @@ class PlantillaController {
         return response.status(200).json({
             ok: true,
             message: "Plantilla actualizada correctamente",
-            data: { plantilla: plantillaActualizada }
+            data: { plantilla: serializarPlantilla(plantillaActualizada) }
         });
     }
 
@@ -312,14 +341,12 @@ class PlantillaController {
             throw new ServerError("fk_id_espacio no es un id válido", 400);
         }
 
-        const opciones = resolverOpcionesLista(plantilla);
+        const opciones = resolverOpciones(plantilla);
 
         const lista = await crearLista({
             titulo: titulo !== undefined ? titulo.trim() : plantilla.titulo,
             descripcion: plantilla.descripcion,
-            tipo: plantilla.tipo,
-            usar_segunda_etapa: opciones.usar_segunda_etapa,
-            usar_responsables: opciones.usar_responsables,
+            opciones,
             fk_id_espacio: fk_id_espacio || null,
             nombre_etapa_1: plantilla.nombre_etapa_1,
             nombre_etapa_2: plantilla.nombre_etapa_2,
@@ -327,8 +354,10 @@ class PlantillaController {
                 nombre: item.nombre,
                 cantidad: item.cantidad,
                 notas: item.notas,
-                etapa_1: !opciones.usar_segunda_etapa,
-                etapa_2: false
+                etapa_1: false,
+                etapa_2: false,
+                directo_a_cargar: false,
+                responsables: []
             })),
             fk_id_creador: request.user.id,
             fk_id_plantilla_origen: plantilla._id
@@ -484,7 +513,7 @@ class PlantillaController {
             ok: true,
             message: "Sugerencia aceptada y aplicada a la plantilla",
             data: {
-                plantilla: plantillaActualizada,
+                plantilla: serializarPlantilla(plantillaActualizada),
                 sugerencia: sugerenciaActualizada
             }
         });

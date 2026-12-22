@@ -3,13 +3,16 @@ import { useNavigate } from 'react-router'
 import Encabezado from '../../components/Encabezado/Encabezado'
 import InfoTooltip from '../../components/InfoTooltip/InfoTooltip'
 import { crearPlantilla, obtenerPlantillas } from '../../services/plantillaService'
+import { resolverOpcionesLista } from '../../utils/opcionesLista'
 import './PlantillasScreen.css'
 
-const FORM_INICIAL = {
-    titulo: '',
-    tipo: 'compra',
-    descripcion: '',
-    items: ''
+function crearFormInicial() {
+    return {
+        titulo: '',
+        opciones: { cargar: false, responsables: false },
+        descripcion: '',
+        items: ''
+    }
 }
 
 export default function PlantillasScreen() {
@@ -21,10 +24,10 @@ export default function PlantillasScreen() {
 
     const [textoBuscar, setTextoBuscar] = useState('')
     const [buscar, setBuscar] = useState('')
-    const [filtroTipo, setFiltroTipo] = useState('')
+    const [filtroOpcion, setFiltroOpcion] = useState('')
 
     const [mostrarForm, setMostrarForm] = useState(false)
-    const [form, setForm] = useState(FORM_INICIAL)
+    const [form, setForm] = useState(crearFormInicial)
     const [errorForm, setErrorForm] = useState('')
     const [guardando, setGuardando] = useState(false)
 
@@ -33,7 +36,8 @@ export default function PlantillasScreen() {
 
         const filtros = {}
         if (buscar.trim()) filtros.buscar = buscar.trim()
-        if (filtroTipo) filtros.tipo = filtroTipo
+        if (filtroOpcion === 'cargar') filtros.cargar = true
+        if (filtroOpcion === 'responsables') filtros.responsables = true
 
         obtenerPlantillas(filtros).then((data) => {
             if (!activo) return
@@ -51,7 +55,7 @@ export default function PlantillasScreen() {
         return () => {
             activo = false
         }
-    }, [buscar, filtroTipo])
+    }, [buscar, filtroOpcion])
 
     function handleBuscar(event) {
         event.preventDefault()
@@ -61,6 +65,13 @@ export default function PlantillasScreen() {
     function handleChange(event) {
         const { name, value } = event.target
         setForm({ ...form, [name]: value })
+    }
+
+    function toggleOpcion(campo) {
+        setForm((actual) => ({
+            ...actual,
+            opciones: { ...actual.opciones, [campo]: !actual.opciones[campo] }
+        }))
     }
 
     async function handleCrear(event) {
@@ -86,7 +97,7 @@ export default function PlantillasScreen() {
         setGuardando(true)
         const data = await crearPlantilla({
             titulo: form.titulo,
-            tipo: form.tipo,
+            opciones: form.opciones,
             descripcion: form.descripcion,
             items
         })
@@ -97,15 +108,15 @@ export default function PlantillasScreen() {
             return
         }
 
-        setForm(FORM_INICIAL)
+        setForm(crearFormInicial())
         setMostrarForm(false)
         navigate(`/plantillas/${data.data.plantilla._id}`)
     }
 
     const filtros = [
         { valor: '', etiqueta: 'Todas' },
-        { valor: 'compra', etiqueta: 'Compras' },
-        { valor: 'general', etiqueta: 'Generales' }
+        { valor: 'cargar', etiqueta: 'Con etapa de carga' },
+        { valor: 'responsables', etiqueta: 'Con responsables' }
     ]
 
     return (
@@ -152,18 +163,26 @@ export default function PlantillasScreen() {
                                     onChange={handleChange}
                                 />
                             </div>
-                            <div className="field">
-                                <label htmlFor="plantilla-tipo">Tipo</label>
-                                <select
-                                    className="select"
-                                    id="plantilla-tipo"
-                                    name="tipo"
-                                    value={form.tipo}
-                                    onChange={handleChange}
-                                >
-                                    <option value="compra">Compra (Comprado / Cargado)</option>
-                                    <option value="general">General (Listo / Cargado)</option>
-                                </select>
+                            <div className="field field-full">
+                                <span className="field-label">Opciones</span>
+                                <div className="row" style={{ gap: 16, flexWrap: 'wrap', marginTop: 6 }}>
+                                    <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={form.opciones.cargar}
+                                            onChange={() => toggleOpcion('cargar')}
+                                        />
+                                        Etapa de carga previa
+                                    </label>
+                                    <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                        <input
+                                            type="checkbox"
+                                            checked={form.opciones.responsables}
+                                            onChange={() => toggleOpcion('responsables')}
+                                        />
+                                        Responsables por ítem
+                                    </label>
+                                </div>
                             </div>
                             <div className="field field-full">
                                 <label htmlFor="plantilla-descripcion">Descripción (opcional)</label>
@@ -231,8 +250,8 @@ export default function PlantillasScreen() {
                                 <button
                                     key={filtro.valor || 'todas'}
                                     type="button"
-                                    className={`btn btn-sm ${filtroTipo === filtro.valor ? 'btn-primary' : 'btn-secondary'}`}
-                                    onClick={() => setFiltroTipo(filtro.valor)}
+                                    className={`btn btn-sm ${filtroOpcion === filtro.valor ? 'btn-primary' : 'btn-secondary'}`}
+                                    onClick={() => setFiltroOpcion(filtro.valor)}
                                 >
                                     {filtro.etiqueta}
                                 </button>
@@ -254,43 +273,59 @@ export default function PlantillasScreen() {
 
                 {!cargando && plantillas.length > 0 && (
                     <div className="grid grid-2 plantillas-grid">
-                        {plantillas.map((plantilla) => (
-                            <article key={plantilla._id} className="card lista-card">
-                                <div className="lista-card-header">
-                                    <div>
-                                        <div className="row" style={{ gap: 6, marginBottom: 4 }}>
-                                            <span className={`badge ${plantilla.tipo === 'compra' ? 'badge-primary' : 'badge-info'}`}>
-                                                {plantilla.tipo === 'compra' ? 'Compra' : 'General'}
-                                            </span>
-                                            <span className="badge badge-neutral">{plantilla.items.length} ítem(s)</span>
+                        {plantillas.map((plantilla) => {
+                            const opciones = resolverOpcionesLista(plantilla)
+                            const etiquetaOpciones = opciones.cargar && opciones.responsables
+                                ? 'Carga + responsables'
+                                : opciones.cargar
+                                    ? 'Con etapa de carga'
+                                    : opciones.responsables
+                                        ? 'Con responsables'
+                                        : 'Checklist simple'
+                            const claseBadge = opciones.responsables
+                                ? 'badge-evento'
+                                : opciones.cargar
+                                    ? 'badge-primary'
+                                    : 'badge-info'
+
+                            return (
+                                <article key={plantilla._id} className="card lista-card">
+                                    <div className="lista-card-header">
+                                        <div>
+                                            <div className="row" style={{ gap: 6, marginBottom: 4 }}>
+                                                <span className={`badge ${claseBadge}`}>{etiquetaOpciones}</span>
+                                                <span className="badge badge-neutral">{plantilla.items.length} ítem(s)</span>
+                                            </div>
+                                            <h3>{plantilla.titulo}</h3>
+                                            {plantilla.descripcion && (
+                                                <p className="muted small mb-0">{plantilla.descripcion}</p>
+                                            )}
                                         </div>
-                                        <h3>{plantilla.titulo}</h3>
-                                        {plantilla.descripcion && (
-                                            <p className="muted small mb-0">{plantilla.descripcion}</p>
-                                        )}
                                     </div>
-                                </div>
 
-                                <div className="small muted">
-                                    Creada por <span className="strong">{plantilla.fk_id_creador?.nombre || 'Usuario'}</span>
-                                    {' · '}
-                                    Usada {plantilla.veces_clonada} {plantilla.veces_clonada === 1 ? 'vez' : 'veces'}
-                                </div>
-
-                                <div className="row row-between">
                                     <div className="small muted">
-                                        Etapas: {plantilla.nombre_etapa_1} → {plantilla.nombre_etapa_2}
+                                        Creada por <span className="strong">{plantilla.fk_id_creador?.nombre || 'Usuario'}</span>
+                                        {' · '}
+                                        Usada {plantilla.veces_clonada} {plantilla.veces_clonada === 1 ? 'vez' : 'veces'}
                                     </div>
-                                    <button
-                                        type="button"
-                                        className="btn btn-primary btn-sm"
-                                        onClick={() => navigate(`/plantillas/${plantilla._id}`)}
-                                    >
-                                        Ver plantilla
-                                    </button>
-                                </div>
-                            </article>
-                        ))}
+
+                                    <div className="row row-between">
+                                        <div className="small muted">
+                                            {opciones.cargar
+                                                ? `Etapas: ${plantilla.nombre_etapa_1} → ${plantilla.nombre_etapa_2}`
+                                                : `Checklist: ${plantilla.nombre_etapa_2}`}
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="btn btn-primary btn-sm"
+                                            onClick={() => navigate(`/plantillas/${plantilla._id}`)}
+                                        >
+                                            Ver plantilla
+                                        </button>
+                                    </div>
+                                </article>
+                            )
+                        })}
                     </div>
                 )}
             </main>

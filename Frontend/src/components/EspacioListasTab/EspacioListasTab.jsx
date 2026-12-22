@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import PersonaPill from '../PersonaPill/PersonaPill'
 import {
     agregarItemsListaEspacio,
+    actualizarListaEspacio,
     checkItemListaEspacio,
     crearListaEspacio,
     eliminarItemListaEspacio,
@@ -11,7 +12,19 @@ import {
     vincularListaAEspacio
 } from '../../services/espacioService'
 import { guardarListaComoPlantilla, obtenerListas } from '../../services/listaService'
+import { resolverOpcionesLista } from '../../utils/opcionesLista'
 import './EspacioListasTab.css'
+
+function crearFormListaInicial() {
+    return {
+        titulo: '',
+        descripcion: '',
+        opciones: { cargar: false, responsables: false },
+        nombre_etapa_1: 'Listo',
+        nombre_etapa_2: 'Listo',
+        items_texto: ''
+    }
+}
 
 export default function EspacioListasTab({
     espacioId,
@@ -34,19 +47,25 @@ export default function EspacioListasTab({
 
     /* Form nueva lista */
     const [mostrarCrear, setMostrarCrear] = useState(false)
-    const [formLista, setFormLista] = useState({
+    const [formLista, setFormLista] = useState(crearFormListaInicial)
+    const [creando, setCreando] = useState(false)
+
+    /* Edicion de la lista activa */
+    const [editandoLista, setEditandoLista] = useState(false)
+    const [formEditar, setFormEditar] = useState({
         titulo: '',
         descripcion: '',
-        usar_segunda_etapa: true,
-        usar_responsables: false,
-        items_texto: ''
+        opciones: { cargar: false, responsables: false },
+        nombre_etapa_1: 'Listo',
+        nombre_etapa_2: 'Listo'
     })
-    const [creando, setCreando] = useState(false)
+    const [guardandoEdicion, setGuardandoEdicion] = useState(false)
 
     /* Carga rapida de items */
     const [itemRapido, setItemRapido] = useState('')
     const [cantidadRapida, setCantidadRapida] = useState('')
     const [respRapidos, setRespRapidos] = useState([])
+    const [directoRapido, setDirectoRapido] = useState(false)
     const [mostrarLote, setMostrarLote] = useState(false)
     const [textoLote, setTextoLote] = useState('')
 
@@ -110,16 +129,105 @@ export default function EspacioListasTab({
         const creada = res.data.lista
         setListas((prev) => [creada, ...prev])
         setListaActivaId(creada._id)
-        setFormLista({
-            titulo: '',
-            descripcion: '',
-            usar_segunda_etapa: true,
-            usar_responsables: false,
-            items_texto: ''
-        })
+        setFormLista(crearFormListaInicial())
         setMostrarCrear(false)
         setMensaje(`Lista "${creada.titulo}" creada.`)
         if (onCambioResumen) onCambioResumen()
+    }
+
+    function toggleOpcionFormLista(campo) {
+        setFormLista((actual) => {
+            const opciones = { ...actual.opciones, [campo]: !actual.opciones[campo] }
+            let nombre_etapa_2 = actual.nombre_etapa_2
+
+            if (campo === 'cargar') {
+                if (opciones.cargar && actual.nombre_etapa_1 === actual.nombre_etapa_2) {
+                    nombre_etapa_2 = 'Cargado'
+                } else if (!opciones.cargar && actual.nombre_etapa_2 === 'Cargado') {
+                    nombre_etapa_2 = 'Listo'
+                }
+            }
+
+            return { ...actual, opciones, nombre_etapa_2 }
+        })
+    }
+
+    function toggleOpcionFormEditar(campo) {
+        setFormEditar((actual) => {
+            const opciones = { ...actual.opciones, [campo]: !actual.opciones[campo] }
+            let nombre_etapa_2 = actual.nombre_etapa_2
+
+            if (campo === 'cargar') {
+                if (opciones.cargar && actual.nombre_etapa_1 === actual.nombre_etapa_2) {
+                    nombre_etapa_2 = 'Cargado'
+                } else if (!opciones.cargar && actual.nombre_etapa_2 === 'Cargado') {
+                    nombre_etapa_2 = 'Listo'
+                }
+            }
+
+            return { ...actual, opciones, nombre_etapa_2 }
+        })
+    }
+
+    function abrirEdicionLista() {
+        if (!listaActiva) return
+        const opciones = resolverOpcionesLista(listaActiva)
+        setFormEditar({
+            titulo: listaActiva.titulo,
+            descripcion: listaActiva.descripcion || '',
+            opciones,
+            nombre_etapa_1: listaActiva.nombre_etapa_1 || 'Listo',
+            nombre_etapa_2: listaActiva.nombre_etapa_2 || 'Listo'
+        })
+        setEditandoLista(true)
+        setError('')
+        setMensaje('')
+    }
+
+    async function handleGuardarEdicionLista(event) {
+        event.preventDefault()
+        if (!listaActiva) return
+        setError('')
+        setMensaje('')
+
+        if (!formEditar.titulo.trim()) {
+            setError('El título no puede estar vacío')
+            return
+        }
+
+        if (!formEditar.nombre_etapa_2.trim()) {
+            setError('El nombre del estado final no puede estar vacío')
+            return
+        }
+
+        if (formEditar.opciones.cargar && !formEditar.nombre_etapa_1.trim()) {
+            setError('El nombre de la etapa previa no puede estar vacío')
+            return
+        }
+
+        const datos = {
+            titulo: formEditar.titulo,
+            descripcion: formEditar.descripcion,
+            opciones: formEditar.opciones,
+            nombre_etapa_2: formEditar.nombre_etapa_2
+        }
+
+        if (formEditar.opciones.cargar) {
+            datos.nombre_etapa_1 = formEditar.nombre_etapa_1
+        }
+
+        setGuardandoEdicion(true)
+        const res = await actualizarListaEspacio(espacioId, listaActiva._id, datos)
+        setGuardandoEdicion(false)
+
+        if (!res.ok) {
+            setError(res.message)
+            return
+        }
+
+        actualizarListaEnEstado(res.data.lista)
+        setEditandoLista(false)
+        setMensaje('Lista actualizada correctamente.')
     }
 
     async function handleEliminarLista(lista) {
@@ -171,14 +279,19 @@ export default function EspacioListasTab({
         if (!listaActiva || !itemRapido.trim()) return
         setError('')
 
+        const opcionesLista = resolverOpcionesLista(listaActiva)
         const body = {
             nombre: itemRapido.trim(),
             cantidad: cantidadRapida ? Number(cantidadRapida) : 1,
             cantidad_texto: cantidadRapida.trim()
         }
 
-        if (listaActiva.usar_responsables && respRapidos.length > 0) {
+        if (opcionesLista.responsables && respRapidos.length > 0) {
             body.responsables = respRapidos
+        }
+
+        if (opcionesLista.cargar && directoRapido) {
+            body.directo_a_cargar = true
         }
 
         const res = await agregarItemsListaEspacio(espacioId, listaActiva._id, body)
@@ -189,6 +302,7 @@ export default function EspacioListasTab({
 
         setItemRapido('')
         setCantidadRapida('')
+        setDirectoRapido(false)
         actualizarListaEnEstado(res.data.lista)
     }
 
@@ -197,15 +311,21 @@ export default function EspacioListasTab({
         if (!listaActiva || !textoLote.trim()) return
         setError('')
 
-        const res = await agregarItemsListaEspacio(espacioId, listaActiva._id, {
-            texto_lote: textoLote
-        })
+        const body = { texto_lote: textoLote }
+        const opcionesLista = resolverOpcionesLista(listaActiva)
+
+        if (opcionesLista.cargar && directoRapido) {
+            body.directo_a_cargar = true
+        }
+
+        const res = await agregarItemsListaEspacio(espacioId, listaActiva._id, body)
         if (!res.ok) {
             setError(res.message)
             return
         }
 
         setTextoLote('')
+        setDirectoRapido(false)
         setMostrarLote(false)
         setMensaje(res.message)
         actualizarListaEnEstado(res.data.lista)
@@ -251,11 +371,12 @@ export default function EspacioListasTab({
     }
 
     const listaActiva = listas.find((l) => l._id === listaActivaId) || null
+    const opcionesActivas = resolverOpcionesLista(listaActiva)
     const miIdStr = miParticipanteId ? String(miParticipanteId) : ''
 
     const itemsFiltrados = (listaActiva?.items || []).filter((item) => {
         if (soloPendientes && item.etapa_2) return false
-        if (soloLoMio && miIdStr) {
+        if (opcionesActivas.responsables && soloLoMio && miIdStr) {
             const esMio = (item.responsables || []).some(
                 (r) => String(r.id_participante ?? r.id_responsable) === miIdStr
             )
@@ -291,13 +412,15 @@ export default function EspacioListasTab({
                 </div>
 
                 <div className="row">
-                    <button
-                        type="button"
-                        className={`btn btn-sm ${soloLoMio ? 'btn-primary' : 'btn-secondary'}`}
-                        onClick={() => setSoloLoMio((v) => !v)}
-                    >
-                        Lo mío
-                    </button>
+                    {opcionesActivas.responsables && (
+                        <button
+                            type="button"
+                            className={`btn btn-sm ${soloLoMio ? 'btn-primary' : 'btn-secondary'}`}
+                            onClick={() => setSoloLoMio((v) => !v)}
+                        >
+                            Lo mío
+                        </button>
+                    )}
                     <button
                         type="button"
                         className={`btn btn-sm ${soloPendientes ? 'btn-primary' : 'btn-secondary'}`}
@@ -364,13 +487,13 @@ export default function EspacioListasTab({
                         <label className="opcion-simple-card">
                             <input
                                 type="checkbox"
-                                checked={formLista.usar_segunda_etapa}
-                                onChange={(e) => setFormLista((p) => ({ ...p, usar_segunda_etapa: e.target.checked }))}
+                                checked={formLista.opciones.cargar}
+                                onChange={() => toggleOpcionFormLista('cargar')}
                             />
                             <span>
-                                <strong>¿Confirmar carga en una segunda etapa?</strong>
+                                <strong>Etapa de carga previa</strong>
                                 <span className="tiny muted" style={{ display: 'block' }}>
-                                    Ej: primero «Comprado», después «Cargado».
+                                    Primero marcás una etapa previa y después confirmás la carga final.
                                 </span>
                             </span>
                         </label>
@@ -378,16 +501,41 @@ export default function EspacioListasTab({
                         <label className="opcion-simple-card">
                             <input
                                 type="checkbox"
-                                checked={formLista.usar_responsables}
-                                onChange={(e) => setFormLista((p) => ({ ...p, usar_responsables: e.target.checked }))}
+                                checked={formLista.opciones.responsables}
+                                onChange={() => toggleOpcionFormLista('responsables')}
                             />
                             <span>
-                                <strong>¿Asignar responsables?</strong>
+                                <strong>Responsables por ítem</strong>
                                 <span className="tiny muted" style={{ display: 'block' }}>
                                     Asigná uno o varios participantes a cada ítem.
                                 </span>
                             </span>
                         </label>
+                    </div>
+
+                    <div className="form-grid">
+                        {formLista.opciones.cargar && (
+                            <div className="field">
+                                <label htmlFor="el-etapa1">Nombre de la etapa previa</label>
+                                <input
+                                    className="input"
+                                    id="el-etapa1"
+                                    value={formLista.nombre_etapa_1}
+                                    onChange={(e) => setFormLista((p) => ({ ...p, nombre_etapa_1: e.target.value }))}
+                                />
+                            </div>
+                        )}
+                        <div className="field">
+                            <label htmlFor="el-etapa2">
+                                {formLista.opciones.cargar ? 'Nombre de la etapa final' : 'Nombre del estado'}
+                            </label>
+                            <input
+                                className="input"
+                                id="el-etapa2"
+                                value={formLista.nombre_etapa_2}
+                                onChange={(e) => setFormLista((p) => ({ ...p, nombre_etapa_2: e.target.value }))}
+                            />
+                        </div>
                     </div>
 
                     <div className="field">
@@ -396,7 +544,7 @@ export default function EspacioListasTab({
                             className="textarea"
                             id="el-items"
                             rows={3}
-                            placeholder={formLista.usar_responsables ? 'Carpa (Ana)\n2 Hielo (Beto, Caro)' : 'Leche\n2 Pan\nYerba'}
+                            placeholder={formLista.opciones.responsables ? 'Carpa (Ana)\n2 Hielo (Beto, Caro)' : 'Leche\n2 Pan\nYerba'}
                             value={formLista.items_texto}
                             onChange={(e) => setFormLista((p) => ({ ...p, items_texto: e.target.value }))}
                         />
@@ -405,6 +553,94 @@ export default function EspacioListasTab({
                     <div className="form-actions mt-0">
                         <button type="submit" className="btn btn-primary btn-sm" disabled={creando}>
                             {creando ? 'Creando...' : 'Crear lista'}
+                        </button>
+                    </div>
+                </form>
+            )}
+
+            {editandoLista && listaActiva && !esInvitado && (
+                <form className="card stack" onSubmit={handleGuardarEdicionLista}>
+                    <div className="row row-between">
+                        <h3 className="card-title mb-0">Editar lista</h3>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditandoLista(false)}>
+                            Cancelar
+                        </button>
+                    </div>
+                    <div className="form-grid">
+                        <div className="field">
+                            <label htmlFor="editar-el-titulo">Título</label>
+                            <input
+                                className="input"
+                                id="editar-el-titulo"
+                                value={formEditar.titulo}
+                                onChange={(e) => setFormEditar((p) => ({ ...p, titulo: e.target.value }))}
+                            />
+                        </div>
+                        <div className="field">
+                            <label htmlFor="editar-el-desc">Descripción (opcional)</label>
+                            <input
+                                className="input"
+                                id="editar-el-desc"
+                                value={formEditar.descripcion}
+                                onChange={(e) => setFormEditar((p) => ({ ...p, descripcion: e.target.value }))}
+                            />
+                        </div>
+                    </div>
+                    <div className="opciones-simples-grid">
+                        <label className="opcion-simple-card">
+                            <input
+                                type="checkbox"
+                                checked={formEditar.opciones.cargar}
+                                onChange={() => toggleOpcionFormEditar('cargar')}
+                            />
+                            <span>
+                                <strong>Etapa de carga previa</strong>
+                                <span className="tiny muted" style={{ display: 'block' }}>
+                                    Al desactivarla se oculta la etapa previa, pero no se borran sus datos.
+                                </span>
+                            </span>
+                        </label>
+                        <label className="opcion-simple-card">
+                            <input
+                                type="checkbox"
+                                checked={formEditar.opciones.responsables}
+                                onChange={() => toggleOpcionFormEditar('responsables')}
+                            />
+                            <span>
+                                <strong>Responsables por ítem</strong>
+                                <span className="tiny muted" style={{ display: 'block' }}>
+                                    Al desactivarlos se ocultan las asignaciones, pero no se borran.
+                                </span>
+                            </span>
+                        </label>
+                    </div>
+                    <div className="form-grid">
+                        {formEditar.opciones.cargar && (
+                            <div className="field">
+                                <label htmlFor="editar-el-etapa1">Nombre de la etapa previa</label>
+                                <input
+                                    className="input"
+                                    id="editar-el-etapa1"
+                                    value={formEditar.nombre_etapa_1}
+                                    onChange={(e) => setFormEditar((p) => ({ ...p, nombre_etapa_1: e.target.value }))}
+                                />
+                            </div>
+                        )}
+                        <div className="field">
+                            <label htmlFor="editar-el-etapa2">
+                                {formEditar.opciones.cargar ? 'Nombre de la etapa final' : 'Nombre del estado'}
+                            </label>
+                            <input
+                                className="input"
+                                id="editar-el-etapa2"
+                                value={formEditar.nombre_etapa_2}
+                                onChange={(e) => setFormEditar((p) => ({ ...p, nombre_etapa_2: e.target.value }))}
+                            />
+                        </div>
+                    </div>
+                    <div className="form-actions mt-0">
+                        <button type="submit" className="btn btn-primary btn-sm" disabled={guardandoEdicion}>
+                            {guardandoEdicion ? 'Guardando...' : 'Guardar cambios'}
                         </button>
                     </div>
                 </form>
@@ -440,14 +676,23 @@ export default function EspacioListasTab({
                                     )}
                                     <div className="row mt-8" style={{ gap: 6 }}>
                                         <span className="badge badge-neutral">
-                                            {listaActiva.usar_segunda_etapa ? '2 etapas' : 'Checklist directo'}
+                                            {opcionesActivas.cargar ? '2 etapas' : 'Checklist directo'}
                                         </span>
-                                        {listaActiva.usar_responsables && (
+                                        {opcionesActivas.responsables && (
                                             <span className="badge badge-evento">Con responsables</span>
                                         )}
                                     </div>
                                 </div>
                                 <div className="row" style={{ gap: 6 }}>
+                                    {!esInvitado && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-secondary btn-sm"
+                                            onClick={abrirEdicionLista}
+                                        >
+                                            Editar lista
+                                        </button>
+                                    )}
                                     {!esInvitado && (
                                         <button
                                             type="button"
@@ -495,7 +740,18 @@ export default function EspacioListasTab({
                                 </button>
                             </form>
 
-                            {listaActiva.usar_responsables && participantes.length > 0 && (
+                            {opcionesActivas.cargar && (
+                                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: '.85rem' }}>
+                                    <input
+                                        type="checkbox"
+                                        checked={directoRapido}
+                                        onChange={(e) => setDirectoRapido(e.target.checked)}
+                                    />
+                                    Agregar directo a «{listaActiva.nombre_etapa_2}»
+                                </label>
+                            )}
+
+                            {opcionesActivas.responsables && participantes.length > 0 && (
                                 <div className="row" style={{ gap: 6 }}>
                                     <span className="tiny muted">Asignar al agregar:</span>
                                     {participantes.map((p, idx) => (
@@ -516,7 +772,7 @@ export default function EspacioListasTab({
                                     <textarea
                                         className="textarea"
                                         rows={4}
-                                        placeholder={listaActiva.usar_responsables
+                                        placeholder={opcionesActivas.responsables
                                             ? 'Pegá uno por línea:\nCarpa (Ana)\n2 Bolsa de dormir (Beto, Caro)'
                                             : 'Pegá uno por línea:\nLeche\n2 Pan\nYerba'}
                                         value={textoLote}
@@ -549,18 +805,23 @@ export default function EspacioListasTab({
                                         const resps = item.responsables || []
                                         const comprado = Boolean(item.etapa_1)
                                         const cargado = Boolean(item.etapa_2)
+                                        const usaCarga = opcionesActivas.cargar
+                                        const usaResponsables = opcionesActivas.responsables
+                                        const tieneResponsables = usaResponsables && resps.length > 0
 
                                         return (
                                             <div key={item._id} className={`espacio-item-row${cargado ? ' completo' : ''}`}>
                                                 <div className="espacio-item-main">
                                                     <div className="row" style={{ gap: 8 }}>
-                                                        {!listaActiva.usar_segunda_etapa ? (
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={cargado}
-                                                                onChange={() => handleCheck(listaActiva, item, { valor: !cargado })}
-                                                                aria-label={`Marcar ${item.nombre}`}
-                                                            />
+                                                        {!usaCarga ? (
+                                                            !tieneResponsables && (
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={cargado}
+                                                                    onChange={() => handleCheck(listaActiva, item, { valor: !cargado })}
+                                                                    aria-label={`Marcar ${item.nombre}`}
+                                                                />
+                                                            )
                                                         ) : (
                                                             <div className="row" style={{ gap: 4 }}>
                                                                 <button
@@ -571,14 +832,23 @@ export default function EspacioListasTab({
                                                                 >
                                                                     {comprado ? '✓ ' : ''}{listaActiva.nombre_etapa_1}
                                                                 </button>
-                                                                <button
-                                                                    type="button"
-                                                                    className={`btn btn-sm ${cargado ? 'btn-primary' : 'btn-secondary'}`}
-                                                                    onClick={() => handleCheck(listaActiva, item, { etapa: 2 })}
-                                                                    title={listaActiva.nombre_etapa_2}
-                                                                >
-                                                                    {cargado ? '✓ ' : ''}{listaActiva.nombre_etapa_2}
-                                                                </button>
+                                                                {tieneResponsables ? (
+                                                                    <span
+                                                                        className={`badge ${cargado ? 'badge-success' : 'badge-neutral'}`}
+                                                                        title="El check final lo marcan los responsables"
+                                                                    >
+                                                                        {cargado ? '✓ ' : ''}{listaActiva.nombre_etapa_2}
+                                                                    </span>
+                                                                ) : (
+                                                                    <button
+                                                                        type="button"
+                                                                        className={`btn btn-sm ${cargado ? 'btn-primary' : 'btn-secondary'}`}
+                                                                        onClick={() => handleCheck(listaActiva, item, { etapa: 2 })}
+                                                                        title={listaActiva.nombre_etapa_2}
+                                                                    >
+                                                                        {cargado ? '✓ ' : ''}{listaActiva.nombre_etapa_2}
+                                                                    </button>
+                                                                )}
                                                             </div>
                                                         )}
 
@@ -595,7 +865,7 @@ export default function EspacioListasTab({
                                                         )}
                                                     </div>
 
-                                                    {listaActiva.usar_responsables && (
+                                                    {opcionesActivas.responsables && (
                                                         <div className="row mt-8" style={{ gap: 6 }}>
                                                             {resps.map((r, idx) => (
                                                                 <PersonaPill
